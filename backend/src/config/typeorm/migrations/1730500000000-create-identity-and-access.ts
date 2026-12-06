@@ -76,7 +76,7 @@ export class CreateIdentityAndAccess1730500000000 implements MigrationInterface 
 			[
 				'01900000-0000-7000-8000-000000000002',
 				'admin@eventpro.com.br',
-				'$argon2id$v=19$m=19456,p=1,t=2$XKsnQhbQNFVg0Uly4nz8TQ$jiQD0EOnOTFmdjnVNruVhE22QXFDT1FwXQmiBtG68jo',
+				'$argon2id$v=19$m=19456,t=2,p=1$VG9Su+kj8NLiWaxSPV/0Iw$1rnaYhrI/HHgQvtKJ4s7NOnFg4CvIAfaKobQ9jlqdnY',
 				administratorId,
 				now,
 			],

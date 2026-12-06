@@ -9,6 +9,8 @@ export const Permission = {
   ManagePromotions: 1n << 5n,
   ManageCustomers: 1n << 6n,
   ManageSuppliers: 1n << 7n,
+  RegisterRentals: 1n << 8n,
+  RegisterReturns: 1n << 9n,
 } as const
 
 export interface PermissionRequirement {

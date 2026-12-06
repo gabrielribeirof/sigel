@@ -11,6 +11,8 @@ export const Permission = {
 	ManagePromotions: PermissionBit.create(1n << 5n),
 	ManageCustomers: PermissionBit.create(1n << 6n),
 	ManageSuppliers: PermissionBit.create(1n << 7n),
+	RegisterRentals: PermissionBit.create(1n << 8n),
+	RegisterReturns: PermissionBit.create(1n << 9n),
 } as const
 
 export type PermissionKey = keyof typeof Permission
@@ -24,6 +26,8 @@ export const PermissionKeyName: Record<PermissionKey, string> = {
 	ManagePromotions: 'Gerenciar pacotes promocionais',
 	ManageCustomers: 'Gerenciar clientes',
 	ManageSuppliers: 'Gerenciar fornecedores',
+	RegisterRentals: 'Registrar locações',
+	RegisterReturns: 'Registrar devoluções e vistorias',
 }
 
 export const allPermissionsMask = (): bigint =>

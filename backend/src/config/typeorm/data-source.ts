@@ -13,6 +13,8 @@ import { EnvConfig } from '../env/env.config.js'
 import { CategoryTypeormEntity } from './entities/category.typeorm-entity.js'
 import { EquipmentTypeormEntity } from './entities/equipment.typeorm-entity.js'
 import { PromotionTypeormEntity } from './entities/promotion.typeorm-entity.js'
+import { RentalTypeormEntity } from './entities/rental.typeorm-entity.js'
+import { RentalItemTypeormEntity } from './entities/rental-item.typeorm-entity.js'
 
 const directory = dirname(fileURLToPath(import.meta.url))
 
@@ -37,6 +39,8 @@ export const TypeORMDataSource = new DataSource({
 		PromotionTypeormEntity,
 		CustomerTypeormEntity,
 		SupplierTypeormEntity,
+		RentalTypeormEntity,
+		RentalItemTypeormEntity,
 	],
 	migrations: [join(directory, 'migrations/*.{js,ts}')],
 })

@@ -1,0 +1,18 @@
+BEGIN;
+INSERT INTO roles (id, name, permissions_mask, created_at, updated_at)
+VALUES ('01900000-0000-7000-8000-000000000028', 'Cliente', 0, NOW(), NOW())
+ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO users (id, email, password_hash, role_id, employee_id, active, created_at, updated_at)
+SELECT '01900000-0000-7000-8000-000000000029', 'cliente@eventpro.com.br', '$argon2id$v=19$m=19456,t=2,p=1$ZSLVY507MmFTmQKp7SrFmw$dJgYVcYwBW2lDeUHtL5CNQXFboPQrNbfR+9sIvKxxEA', id, NULL, true, NOW(), NOW()
+FROM roles WHERE name = 'Cliente'
+ON CONFLICT (email) DO NOTHING;
+
+UPDATE users SET password_hash = '$argon2id$v=19$m=19456,t=2,p=1$VG9Su+kj8NLiWaxSPV/0Iw$1rnaYhrI/HHgQvtKJ4s7NOnFg4CvIAfaKobQ9jlqdnY', active = true, updated_at = NOW() WHERE email = 'admin@eventpro.com.br';
+
+UPDATE users SET password_hash = '$argon2id$v=19$m=19456,t=2,p=1$70usSoxR3kiJKjTN0tjFqQ$+cPn3tzhZROp5fjW9tr9W1oY3hfMFydb8dAFqp723xg', active = true, updated_at = NOW() WHERE email = 'funcionario@eventpro.com.br';
+
+UPDATE users SET password_hash = '$argon2id$v=19$m=19456,t=2,p=1$ZSLVY507MmFTmQKp7SrFmw$dJgYVcYwBW2lDeUHtL5CNQXFboPQrNbfR+9sIvKxxEA', active = true, updated_at = NOW() WHERE email = 'cliente@eventpro.com.br';
+
+COMMIT;
+SELECT email, active FROM users WHERE email IN ('admin@eventpro.com.br', 'funcionario@eventpro.com.br', 'cliente@eventpro.com.br');

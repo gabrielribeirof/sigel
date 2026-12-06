@@ -1,8 +1,7 @@
-FROM node:24.22.2-alpine
+FROM node:24-bookworm-slim
 
 WORKDIR /app
 
-RUN apk add --no-cache libc6-compat
 
 COPY package.json ./
 COPY yarn.lock ./

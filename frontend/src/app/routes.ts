@@ -13,6 +13,8 @@ const ROUTE_SEGMENTS = {
   promotions: 'promotions',
   customers: 'customers',
   suppliers: 'suppliers',
+  rentals: 'rentals',
+  returns: 'returns',
 } as const
 
 export const ROUTES = {
@@ -26,6 +28,8 @@ export const ROUTES = {
   promotions: `/dashboard/${ROUTE_SEGMENTS.promotions}`,
   customers: `/dashboard/${ROUTE_SEGMENTS.customers}`,
   suppliers: `/dashboard/${ROUTE_SEGMENTS.suppliers}`,
+  rentals: `/dashboard/${ROUTE_SEGMENTS.rentals}`,
+  returns: `/dashboard/${ROUTE_SEGMENTS.returns}`,
 } as const
 
 export const DASHBOARD_ROUTE_SEGMENTS = ROUTE_SEGMENTS
@@ -34,6 +38,13 @@ export const ROUTE_PERMISSIONS = {
   employees: PermissionRequirement.any(Permission.ManageEmployees, Permission.ManageUsers),
   users: Permission.ManageUsers,
   roles: PermissionRequirement.any(Permission.ManageRoles, Permission.ManageUsers),
+  rentals: Permission.RegisterRentals,
+  returns: Permission.RegisterReturns,
+  categories: Permission.ManageCategories,
+  equipments: Permission.ManageEquipments,
+  promotions: Permission.ManagePromotions,
+  customers: Permission.ManageCustomers,
+  suppliers: Permission.ManageSuppliers,
 } as const
 
 export type NavItem = {
@@ -48,9 +59,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: ROUTES.employees, label: 'Funcionários', end: false, permission: ROUTE_PERMISSIONS.employees },
   { path: ROUTES.users, label: 'Usuários', end: false, permission: ROUTE_PERMISSIONS.users },
   { path: ROUTES.roles, label: 'Perfis', end: false, permission: ROUTE_PERMISSIONS.roles },
-  { path: ROUTES.customers, label: 'Clientes', end: false },
-  { path: ROUTES.suppliers, label: 'Fornecedores', end: false },
-  { path: ROUTES.categories, label: 'Categorias', end: false },
-  { path: ROUTES.equipments, label: 'Equipamentos', end: false },
-  { path: ROUTES.promotions, label: 'Pacotes promocionais', end: false },
+  { path: ROUTES.customers, label: 'Clientes', end: false, permission: ROUTE_PERMISSIONS.customers },
+  { path: ROUTES.suppliers, label: 'Fornecedores', end: false, permission: ROUTE_PERMISSIONS.suppliers },
+  { path: ROUTES.rentals, label: 'Locações', end: false, permission: ROUTE_PERMISSIONS.rentals },
+  { path: ROUTES.returns, label: 'Devolução e vistoria', end: false, permission: ROUTE_PERMISSIONS.returns },
+  { path: ROUTES.categories, label: 'Categorias', end: false, permission: ROUTE_PERMISSIONS.categories },
+  { path: ROUTES.equipments, label: 'Equipamentos', end: false, permission: ROUTE_PERMISSIONS.equipments },
+  { path: ROUTES.promotions, label: 'Pacotes promocionais', end: false, permission: ROUTE_PERMISSIONS.promotions },
 ]
