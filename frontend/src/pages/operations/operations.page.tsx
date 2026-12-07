@@ -13,7 +13,10 @@ import {
   parseCurrencyInput,
 } from '../../shared/formatters'
 import { usePermissions } from '../../shared/auth/use-permissions'
+import { ClearFiltersButton } from '../shared/clear-filters-button'
 import { FinancialTitlesPanel } from './financial-titles-panel.component'
+import { MonthFilterInput } from './month-filter.input'
+import { isMonthFilterValid } from './month-filter.utils'
 
 type Tab = 'requests' | 'entries' | 'finance' | 'reports'
 type Row = Record<string, unknown> & { id: string }
@@ -112,18 +115,19 @@ export function OperationsPage() {
   })
   const reportData = useQuery({
     queryKey: ['report', report, month, status],
-    queryFn: () =>
-      api.get<Row[]>(
-        `/reports/${report}${report === 'financial-monthly' && month
-          ? `?month=${month}`
-          : report === 'stock-position' && status
-            ? `?status=${status}`
-            : ''}`,
-      ),
-    enabled: tab === 'reports' && canReadReports,
+    queryFn: () => {
+      const params = new URLSearchParams()
+      if (report === 'financial-monthly' && month) params.set('month', month)
+      if (report === 'stock-position' && status) params.set('status', status)
+      const query = params.toString()
+      return api.get<Row[]>(`/reports/${report}${query ? `?${query}` : ''}`)
+    },
+    enabled: tab === 'reports'
+      && canReadReports
+      && (report !== 'financial-monthly' || isMonthFilterValid(month)),
   })
   const reportValue = (key: string, value: unknown) => {
-    if (value == null) return '—'
+    if (value == null) return 'N/D'
     if (key === 'month') return formatMonth(value)
     if (key === 'status') return formatOperationStatus(String(value))
     if (key === 'requested_at' || key === 'registered_at') return formatDate(value)
@@ -199,7 +203,7 @@ export function OperationsPage() {
     setPurchaseInstallments(rows => rows.map((row, i) => (i === index ? { ...row, ...change } : row)))
   }
 
-  const display = (value: unknown) => (value == null ? '—' : String(value))
+  const display = (value: unknown) => (value == null ? 'N/D' : String(value))
 
   return (
     <section className="space-y-5">
@@ -290,7 +294,7 @@ export function OperationsPage() {
                       >
                         <div className="min-w-0">
                           <p className="font-medium text-slate-900">
-                            {formatOperationStatus(String(request.status))} — {formatDate(request.requested_at)}
+                            {formatOperationStatus(String(request.status))} · {formatDate(request.requested_at)}
                           </p>
                           <p className="mt-1 text-sm text-slate-500">{display(request.justification)}</p>
                         </div>
@@ -345,7 +349,7 @@ export function OperationsPage() {
                   <option value="">Selecione equipamento</option>
                   {(equipments.data ?? []).map(item => (
                     <option key={item.id} value={item.id}>
-                      {display(item.name)} ({display(item.code)}) — {formatEquipmentStatus(String(item.status ?? ''))}
+                      {display(item.name)} ({display(item.code)}) · {formatEquipmentStatus(String(item.status ?? ''))}
                     </option>
                   ))}
                 </select>
@@ -407,7 +411,7 @@ export function OperationsPage() {
                   {purchaseInstallments.map((installment, index) => (
                     <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]" key={index}>
                       <label className="block text-sm font-medium text-slate-700">
-                        Vencimento
+                        {paymentMode === 'avista' ? 'Data do pagamento' : 'Vencimento'}
                         <input
                           className="input mt-2"
                           required
@@ -503,38 +507,51 @@ export function OperationsPage() {
       {tab === 'reports' && canReadReports && (
         <div className="card space-y-4 p-5">
           <h2 className="text-lg font-semibold">Relatórios</h2>
-          <div className="flex flex-wrap gap-3">
-            <select
-              className="input max-w-lg"
-              value={report}
-              onChange={event => setReport(event.target.value)}
-            >
-              <option value="financial-monthly">Fluxo financeiro mensal</option>
-              <option value="stock-position">Posição de estoque e situação do acervo</option>
-              <option value="promotions-performance">Desempenho e metas promocionais</option>
-            </select>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="block text-sm font-medium text-slate-700">
+              Relatório
+              <select
+                className="input mt-1 block max-w-lg"
+                value={report}
+                onChange={event => setReport(event.target.value)}
+              >
+                <option value="financial-monthly">Fluxo financeiro mensal</option>
+                <option value="stock-position">Posição de estoque e situação do acervo</option>
+                <option value="promotions-performance">Desempenho e metas promocionais</option>
+              </select>
+            </label>
             {report === 'financial-monthly' && (
-              <input
-                type="month"
-                className="input max-w-56"
+              <MonthFilterInput
+                id="financial-report-month"
+                label="Mês do fluxo financeiro"
                 value={month}
-                onChange={event => setMonth(event.target.value)}
+                onChange={setMonth}
               />
             )}
             {report === 'stock-position' && (
-              <select
-                className="input max-w-56"
-                value={status}
-                onChange={event => setStatus(event.target.value)}
-              >
-                <option value="">Todas situações</option>
-                {['disponivel', 'locado', 'manutencao', 'baixado'].map(itemStatus => (
-                  <option key={itemStatus} value={itemStatus}>{formatEquipmentStatus(itemStatus)}</option>
-                ))}
-              </select>
+              <label className="block text-sm font-medium text-slate-700">
+                Situação do estoque
+                <select
+                  className="input mt-1 block max-w-56"
+                  value={status}
+                  onChange={event => setStatus(event.target.value)}
+                >
+                  <option value="">Todas situações</option>
+                  {['disponivel', 'locado', 'manutencao', 'baixado'].map(itemStatus => (
+                    <option key={itemStatus} value={itemStatus}>{formatEquipmentStatus(itemStatus)}</option>
+                  ))}
+                </select>
+              </label>
             )}
+            <ClearFiltersButton
+              disabled={!month && !status}
+              onClick={() => {
+                setMonth('')
+                setStatus('')
+              }}
+            />
           </div>
-          {reportData.isLoading ? (
+          {report === 'financial-monthly' && !isMonthFilterValid(month) ? null : reportData.isLoading ? (
             <p>Carregando relatório…</p>
           ) : reportData.isError ? (
             <p className="text-red-600">

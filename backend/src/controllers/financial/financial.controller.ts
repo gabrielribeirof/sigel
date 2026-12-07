@@ -4,6 +4,7 @@ import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
 import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import { FinancialService, type FinancialTitleFilters } from '../../services/financial.service.js'
+import { parseDateOnly } from '../../shared/dates/date-only.js'
 import { AppError } from '../../shared/errors/app.error.js'
 
 const UUID_PATTERN
@@ -38,6 +39,11 @@ export class FinancialController {
 			'/financial-titles/payables/:id/settle',
 			request => this.settlePayable(request),
 		)
+		http.register(
+			'PATCH',
+			'/financial-titles/payables/:id/settlement-date',
+			request => this.addPayableSettlementDate(request),
+		)
 	}
 
 	public async list(request: Request): Promise<Response> {
@@ -60,10 +66,13 @@ export class FinancialController {
 		if (month && !monthIsValid(month)) {
 			badRequest('Mês deve estar no formato AAAA-MM.')
 		}
+		const paidOn = request.query.paidOn
+		if (paidOn) parseDateOnly(paidOn)
 		const filters: FinancialTitleFilters = {
 			type: type as FinancialTitleFilters['type'],
 			status: status as FinancialTitleFilters['status'],
 			month,
+			paidOn,
 		}
 		return {
 			statusCode: StatusCode.Ok,
@@ -100,6 +109,18 @@ export class FinancialController {
 		return {
 			statusCode: StatusCode.Ok,
 			body: await this.service.settlePayable(request.params.id, body.paidOn),
+		}
+	}
+
+	public async addPayableSettlementDate(request: Request): Promise<Response> {
+		await this.authorizer.authorize(request.userId, Permission.SettlePayables)
+		if (!UUID_PATTERN.test(request.params.id)) {
+			badRequest('Identificador do título inválido.')
+		}
+		const body = isRecord(request.body) ? request.body : {}
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.addPayableSettlementDate(request.params.id, body.paidOn),
 		}
 	}
 }

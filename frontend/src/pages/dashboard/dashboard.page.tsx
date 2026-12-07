@@ -140,9 +140,9 @@ export function DashboardOverview() {
               />
               <SummaryCard
                 title="Meta promocional mais recente"
-                value={latestPromotion ? formatPercentage(String(latestPromotion.achievement_percent)) : '—'}
+                value={latestPromotion ? formatPercentage(String(latestPromotion.achievement_percent)) : 'N/D'}
                 description={latestPromotion
-                  ? `${String(latestPromotion.name)} — ${String(latestPromotion.rental_count)} de ${String(latestPromotion.rental_target)} locações.`
+                  ? `${String(latestPromotion.name)}: ${String(latestPromotion.rental_count)} de ${String(latestPromotion.rental_target)} locações.`
                   : 'Nenhum pacote promocional cadastrado.'}
                 loading={promotions.isLoading}
                 error={promotions.isError}

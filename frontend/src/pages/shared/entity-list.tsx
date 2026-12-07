@@ -9,6 +9,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { useDebouncedValue } from '../../shared/forms/use-field-errors'
+import { ClearFiltersButton } from './clear-filters-button'
 import { Tooltip } from './tooltip'
 
 const DEFAULT_NO_PERMISSION_MESSAGE = 'Você não tem permissão para esta ação.'
@@ -127,17 +128,18 @@ export function EntityList({
         </Tooltip>
       </div>
       <div className="card overflow-hidden">
-        <div className="border-b border-slate-200 p-4">
-          <label className="sr-only" htmlFor={`${title}-search`}>
+        <div className="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4">
+          <label className="block max-w-md flex-1 text-sm font-medium text-slate-700" htmlFor={`${title}-search`}>
             Buscar
+            <input
+              className="input mt-1 block"
+              id={`${title}-search`}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Buscar registros"
+              value={search}
+            />
           </label>
-          <input
-            className="input max-w-md"
-            id={`${title}-search`}
-            onChange={event => setSearch(event.target.value)}
-            placeholder="Buscar registros"
-            value={search}
-          />
+          <ClearFiltersButton disabled={!search} onClick={() => setSearch('')} />
         </div>
         {deleteError && <p className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">{deleteError}</p>}
         {isLoading ? (

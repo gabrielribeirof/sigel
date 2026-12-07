@@ -197,11 +197,12 @@ export class RentalService {
 	async pendingReturns() {
 		return TypeORMDataSource.query(`
 			SELECT r.id, r.pickup_date::text AS "pickupDate", r.expected_return_date::text AS "expectedReturnDate",
-				c.name AS "customerName", COUNT(ri.id)::int AS "itemCount"
+				c.name AS "customerName", c.document AS "customerDocument",
+				COUNT(ri.id)::int AS "itemCount"
 			FROM rentals r JOIN customers c ON c.id = r.customer_id
 			JOIN rental_items ri ON ri.rental_id = r.id
 			WHERE r.status = 'pendente'
-			GROUP BY r.id, c.name ORDER BY r.expected_return_date, c.name
+			GROUP BY r.id, c.name, c.document ORDER BY r.expected_return_date, c.name
 		`)
 	}
 

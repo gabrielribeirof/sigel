@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
-import { formatDate } from '../../shared/formatters'
+import { formatDate, formatTaxDocument } from '../../shared/formatters'
+import { ClearFiltersButton } from '../shared/clear-filters-button'
 
 type Pending = {
   id: string
   pickupDate: string
   expectedReturnDate: string
   customerName: string
+  customerDocument: string
   itemCount: number
 }
 type Detail = {
@@ -22,6 +24,8 @@ export function ReturnsPage() {
     queryFn: () => api.get<Pending[]>('/returns/pending'),
   })
   const [selected, setSelected] = useState('')
+  const [customerSearch, setCustomerSearch] = useState('')
+  const [expectedReturnDate, setExpectedReturnDate] = useState('')
   const [detail, setDetail] = useState<Detail | null>(null)
   const [actualReturnDate, setActualReturnDate] = useState('')
   const [conditions, setConditions] = useState<Record<string, 'bom' | 'danificado'>>({})
@@ -29,6 +33,16 @@ export function ReturnsPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [success, setSuccess] = useState('')
+  const normalizedSearch = customerSearch.trim().toLocaleLowerCase('pt-BR')
+  const documentSearch = customerSearch.replace(/\D/g, '')
+  const filteredPending = (pending.data ?? []).filter(rental => {
+    const matchesName = rental.customerName.toLocaleLowerCase('pt-BR').includes(normalizedSearch)
+    const matchesDocument = Boolean(documentSearch)
+      && rental.customerDocument.replace(/\D/g, '').includes(documentSearch)
+    const matchesReturnDate = !expectedReturnDate
+      || rental.expectedReturnDate.slice(0, 10) === expectedReturnDate
+    return (!normalizedSearch || matchesName || matchesDocument) && matchesReturnDate
+  })
 
   const assessed = Boolean(
     actualReturnDate && detail?.items.length && detail.items.every(item => conditions[item.equipmentId]),
@@ -120,16 +134,49 @@ export function ReturnsPage() {
           </p>
         ) : (
           <div className="space-y-2 p-4">
-            {(pending.data ?? []).map(rental => (
+            <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+              <label className="block text-sm font-medium text-slate-700">
+                Cliente
+                <input
+                  className="input mt-1 block"
+                  placeholder="Buscar por nome ou CPF/CNPJ"
+                  type="search"
+                  value={customerSearch}
+                  onChange={event => setCustomerSearch(event.target.value)}
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Data prevista para devolução
+                <input
+                  className="input mt-1 block"
+                  type="date"
+                  value={expectedReturnDate}
+                  onChange={event => setExpectedReturnDate(event.target.value)}
+                />
+              </label>
+              <ClearFiltersButton
+                disabled={!customerSearch && !expectedReturnDate}
+                onClick={() => {
+                  setCustomerSearch('')
+                  setExpectedReturnDate('')
+                }}
+              />
+            </div>
+            {filteredPending.map(rental => (
               <div
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-4"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
                 key={rental.id}
               >
                 <div>
                   <p className="font-medium text-slate-900">{rental.customerName}</p>
                   <p className="text-sm text-slate-500">
-                    Retirada: {formatDate(rental.pickupDate)} · Prevista: {formatDate(rental.expectedReturnDate)} ·{' '}
-                    {rental.itemCount} equipamento(s)
+                    Documento: {formatTaxDocument(
+                      rental.customerDocument,
+                      rental.customerDocument.length > 11 ? 'CNPJ' : 'CPF',
+                    )}
+                    {' · '}Retirada: {formatDate(rental.pickupDate)}
+                    {' · '}Prevista: {formatDate(rental.expectedReturnDate)}
+                    {' · '}{rental.itemCount} equipamento(s)
                   </p>
                 </div>
                 <button
@@ -142,8 +189,12 @@ export function ReturnsPage() {
                 </button>
               </div>
             ))}
-            {!pending.data?.length && (
-              <p className="p-2 text-sm text-slate-500">Não há locações pendentes.</p>
+            {!filteredPending.length && (
+              <p className="p-2 text-sm text-slate-500">
+                {pending.data?.length
+                  ? 'Nenhuma locação corresponde à pesquisa.'
+                  : 'Não há locações pendentes.'}
+              </p>
             )}
           </div>
         )}
@@ -167,7 +218,7 @@ export function ReturnsPage() {
           <div className="space-y-3">
             {detail.items.map(item => (
               <div
-                className="grid gap-3 rounded-lg border border-slate-200 p-4 md:grid-cols-[1fr_220px] md:items-center"
+                className="grid gap-3 rounded-xl border border-slate-200 p-4 md:grid-cols-[1fr_220px] md:items-center"
                 key={item.equipmentId}
               >
                 <div>
@@ -176,7 +227,7 @@ export function ReturnsPage() {
                     {item.code} · {item.categoryName}
                   </p>
                 </div>
-                <label className="text-sm font-medium text-slate-700">
+                <label className="block text-sm font-medium text-slate-700">
                   Estado de conservação
                   {review ? (
                     <p className="mt-2 font-normal text-slate-900">

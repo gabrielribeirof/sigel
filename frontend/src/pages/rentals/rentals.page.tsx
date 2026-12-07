@@ -150,7 +150,7 @@ export function RentalsPage() {
         <h2 className="font-semibold text-slate-900">Nova locação</h2>
         <fieldset disabled={busy || Boolean(preview)} className="space-y-4">
           <div className="grid gap-3 md:grid-cols-3">
-            <label className="text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-slate-700">
               Cliente
               <select
                 className="input mt-2"
@@ -169,7 +169,7 @@ export function RentalsPage() {
                 ))}
               </select>
             </label>
-            <label className="text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-slate-700">
               Data de retirada
               <input
                 className="input mt-2"
@@ -178,7 +178,7 @@ export function RentalsPage() {
                 value={pickupDate}
               />
             </label>
-            <label className="text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-slate-700">
               Devolução prevista
               <input
                 className="input mt-2"
@@ -190,7 +190,7 @@ export function RentalsPage() {
           </div>
 
           <div className="grid items-end gap-3 md:grid-cols-[1fr_120px_auto]">
-            <label className="text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-slate-700">
               Equipamento disponível
               <select
                 className="input mt-2"
@@ -208,7 +208,7 @@ export function RentalsPage() {
                 ))}
               </select>
             </label>
-            <label className="text-sm font-medium text-slate-700">
+            <label className="block text-sm font-medium text-slate-700">
               Quantidade
               <input
                 className="input mt-2"
@@ -224,7 +224,7 @@ export function RentalsPage() {
             </button>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
@@ -287,7 +287,7 @@ export function RentalsPage() {
             <div className="space-y-3">
               {installments.map((row, index) => (
                 <div className="flex flex-wrap items-end gap-3" key={index}>
-                  <label className="text-sm font-medium text-slate-700">
+                  <label className="block text-sm font-medium text-slate-700">
                     Parcela {index + 1} · vencimento
                     <input
                       className="input mt-2"
@@ -296,7 +296,7 @@ export function RentalsPage() {
                       value={row.dueDate}
                     />
                   </label>
-                  <label className="text-sm font-medium text-slate-700">
+                  <label className="block text-sm font-medium text-slate-700">
                     Valor (R$)
                     <input
                       className="input mt-2"
@@ -308,7 +308,7 @@ export function RentalsPage() {
                       value={row.amountCents > 0 ? formatCurrencyInputValue(row.amountCents / 100) : ''}
                     />
                   </label>
-                  <label className="text-sm font-medium text-slate-700">
+                  <label className="block text-sm font-medium text-slate-700">
                     Pago em (opcional)
                     <input
                       className="input mt-2"

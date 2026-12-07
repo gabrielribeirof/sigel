@@ -11,6 +11,7 @@ export type FinancialTitleFilters = {
 	type?: FinancialTitleType
 	status?: FinancialTitleStatus
 	month?: string
+	paidOn?: string
 }
 
 export type FinancialTitle = {
@@ -80,6 +81,7 @@ export class FinancialService {
 					(rr.amount_cents::numeric / 100)::numeric(12, 2)::text AS amount,
 					CASE WHEN rr.paid_on IS NULL THEN 'aberto' ELSE 'quitado' END AS status,
 					rr.paid_on::text AS "paidOn",
+					rr.paid_on AS paid_on,
 					rr.rental_id::text AS "rentalId",
 					COALESCE(rr.paid_on, rr.due_date) AS reference_date
 				FROM rental_receivables rr
@@ -96,6 +98,7 @@ export class FinancialService {
 					ft.amount::numeric(12, 2)::text AS amount,
 					ft.status,
 					ft.paid_on::text AS "paidOn",
+					ft.paid_on AS paid_on,
 					NULL::text AS "rentalId",
 					COALESCE(ft.paid_on, ft.due_date) AS reference_date
 				FROM financial_titles ft
@@ -108,10 +111,47 @@ export class FinancialService {
 			WHERE ($1::varchar IS NULL OR type = $1)
 				AND ($2::varchar IS NULL OR status = $2)
 				AND ($3::varchar IS NULL OR to_char(reference_date, 'YYYY-MM') = $3)
+				AND ($4::date IS NULL OR paid_on = $4::date)
 			ORDER BY reference_date, type, installment`,
-			[filters.type ?? null, filters.status ?? null, filters.month ?? null],
+			[filters.type ?? null, filters.status ?? null, filters.month ?? null, filters.paidOn ?? null],
 		)
 		return rows as FinancialTitle[]
+	}
+
+	public async addPayableSettlementDate(id: string, paidOn: unknown) {
+		assertUuid(id, 'Identificador do título')
+		const paymentDate = parsePaymentDate(paidOn)
+		return this.dataSource.transaction(async (manager) => {
+			const rows = await manager.query(
+				`SELECT id, status, paid_on::text AS paid_on
+				FROM financial_titles
+				WHERE id = $1 AND title_type = 'pagar'
+				FOR UPDATE`,
+				[id],
+			) as Array<{
+				id: string
+				status: FinancialTitleStatus
+				paid_on: string | null
+			}>
+			if (!rows.length) throw new AppError('NOT_FOUND', 'Parcela a pagar não encontrada.')
+			if (rows[0].status !== 'quitado') {
+				throw new AppError('CONFLICT', 'A parcela precisa estar quitada para informar a data.')
+			}
+			if (rows[0].paid_on) {
+				throw new AppError('CONFLICT', 'A parcela já possui data de quitação.')
+			}
+			await manager.query(
+				`UPDATE financial_titles SET paid_on = $1
+				WHERE id = $2 AND title_type = 'pagar' AND status = 'quitado' AND paid_on IS NULL`,
+				[paymentDate, id],
+			)
+			return {
+				id,
+				status: 'quitado' as const,
+				paidOn: paymentDate,
+				message: 'Data de quitação registrada com sucesso.',
+			}
+		})
 	}
 
 	public async settleReceivable(rentalId: string, installment: number, paidOn: unknown) {

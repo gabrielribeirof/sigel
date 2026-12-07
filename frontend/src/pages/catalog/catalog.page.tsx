@@ -219,7 +219,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
             <label className="block text-sm font-medium text-slate-700" key={field.key}>
               {field.label}
               {field.key === 'equipmentIds' ? (
-                <div className="mt-2 max-h-32 overflow-y-auto rounded-lg border border-slate-300 p-3">
+                <div className="mt-2 max-h-32 overflow-y-auto rounded-xl border border-slate-300 p-3">
                   {(equipments.data ?? []).map(item => {
                     const selected = Array.isArray(form.equipmentIds)
                       ? (form.equipmentIds as string[]).includes(item.id)

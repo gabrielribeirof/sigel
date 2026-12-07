@@ -61,6 +61,7 @@ describe('FinancialController', () => {
 			'GET /financial-titles',
 			'POST /financial-titles/receivables/:rentalId/:installment/settle',
 			'POST /financial-titles/payables/:id/settle',
+			'PATCH /financial-titles/payables/:id/settlement-date',
 		])
 	})
 
@@ -84,5 +85,78 @@ describe('FinancialController', () => {
 		expect(response.statusCode).toBe(200)
 		expect(requirement.isSatisfiedBy(role as unknown as Role)).toBe(true)
 		expect(role.hasAny).toHaveBeenCalledWith(Permission.ReadFinancialTitles, Permission.SettleReceivables)
+	})
+
+	it('passes a valid settlement-date filter to the financial service', async () => {
+		const query = jest.fn().mockResolvedValue([])
+		const service = new FinancialService({
+			query,
+			transaction: jest.fn(),
+		} as unknown as Pick<DataSource, 'query' | 'transaction'>)
+		const controller = new FinancialController(
+			new InMemoryHttpServer(),
+			service,
+			new RecordingAuthorizer(),
+		)
+
+		await controller.list({
+			params: {},
+			query: { paidOn: '2026-12-07' },
+			body: {},
+			userId: 'user-id',
+		})
+
+		expect(query).toHaveBeenCalledWith(
+			expect.stringContaining('paid_on = $4::date'),
+			[null, null, null, '2026-12-07'],
+		)
+	})
+
+	it('rejects invalid settlement-date filters', async () => {
+		const query = jest.fn().mockResolvedValue([])
+		const controller = new FinancialController(
+			new InMemoryHttpServer(),
+			new FinancialService({
+				query,
+				transaction: jest.fn(),
+			} as unknown as Pick<DataSource, 'query' | 'transaction'>),
+			new RecordingAuthorizer(),
+		)
+
+		await expect(controller.list({
+			params: {},
+			query: { paidOn: '2026-02-30' },
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+		expect(query).not.toHaveBeenCalled()
+	})
+
+	it('requires the payable settlement permission when adding a missing date', async () => {
+		const authorizer = new RecordingAuthorizer()
+		const addPayableSettlementDate = jest.fn().mockResolvedValue({
+			id: '01900000-0000-7000-8000-000000000002',
+			status: 'quitado',
+			paidOn: '2026-12-07',
+			message: 'Data de quitação registrada com sucesso.',
+		})
+		const controller = new FinancialController(
+			new InMemoryHttpServer(),
+			{ addPayableSettlementDate } as unknown as FinancialService,
+			authorizer,
+		)
+
+		await controller.addPayableSettlementDate({
+			params: { id: '01900000-0000-7000-8000-000000000002' },
+			query: {},
+			body: { paidOn: '2026-12-07' },
+			userId: 'user-id',
+		})
+
+		expect(authorizer.requirements).toEqual([Permission.SettlePayables])
+		expect(addPayableSettlementDate).toHaveBeenCalledWith(
+			'01900000-0000-7000-8000-000000000002',
+			'2026-12-07',
+		)
 	})
 })

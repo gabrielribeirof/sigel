@@ -17,9 +17,9 @@ const dateFormatter = new Intl.DateTimeFormat('pt-BR', {
 export type TaxDocumentKind = 'CPF' | 'CNPJ'
 
 export function formatDate(value: unknown): string {
-  if (value == null || value === '') return '—'
+  if (value == null || value === '') return 'N/D'
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? '—' : dateFormatter.format(value)
+    return Number.isNaN(value.getTime()) ? 'N/D' : dateFormatter.format(value)
   }
   if (typeof value !== 'string') return String(value)
 
@@ -37,9 +37,9 @@ export function formatMonth(value: unknown): string {
 }
 
 export function formatCurrencyBRL(value: number | string | null | undefined): string {
-  if (value == null || value === '') return '—'
+  if (value == null || value === '') return 'N/D'
   const amount = Number(value)
-  return Number.isFinite(amount) ? brlFormatter.format(amount) : '—'
+  return Number.isFinite(amount) ? brlFormatter.format(amount) : 'N/D'
 }
 
 export function formatCurrencyInputValue(value: unknown): string {
@@ -54,9 +54,9 @@ export function parseCurrencyInput(value: string): number | null {
 }
 
 export function formatPercentage(value: number | string | null | undefined): string {
-  if (value == null || value === '') return '—'
+  if (value == null || value === '') return 'N/D'
   const amount = Number(value)
-  return Number.isFinite(amount) ? `${decimalFormatter.format(amount)}%` : '—'
+  return Number.isFinite(amount) ? `${decimalFormatter.format(amount)}%` : 'N/D'
 }
 
 export function formatPercentageInputValue(value: unknown): string {

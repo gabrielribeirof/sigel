@@ -23,17 +23,29 @@ function createService() {
 	const transaction = jest.fn(async <T>(callback: (manager: EntityManager) => Promise<T>) =>
 		callback(manager as unknown as EntityManager))
 	const dataSource = {
-		query: jest.fn(),
+		query: jest.fn().mockResolvedValue([]),
 		transaction,
 	} as unknown as Pick<DataSource, 'query' | 'transaction'>
 	return {
 		service: new FinancialService(dataSource),
 		manager,
+		query: dataSource.query,
 		transaction,
 	}
 }
 
 describe('FinancialService', () => {
+	it('filters financial titles by their actual settlement date', async () => {
+		const { service, query } = createService()
+
+		await service.list({ paidOn: '2026-12-07' })
+
+		expect(query).toHaveBeenCalledWith(
+			expect.stringContaining('paid_on = $4::date'),
+			[null, null, null, '2026-12-07'],
+		)
+	})
+
 	it('rejects invalid payment dates without starting a transaction', async () => {
 		const { service, transaction } = createService()
 
@@ -96,6 +108,27 @@ describe('FinancialService', () => {
 		expect(manager.query).toHaveBeenLastCalledWith(
 			expect.stringContaining('UPDATE financial_titles SET status = \'quitado\''),
 			['2026-11-28', TITLE_ID],
+		)
+	})
+
+	it('adds a settlement date to a paid payable that has none', async () => {
+		const { service, manager } = createService()
+		manager.query
+			.mockResolvedValueOnce([{
+				id: TITLE_ID,
+				status: 'quitado',
+				paid_on: null,
+			}])
+			.mockResolvedValueOnce([])
+
+		await expect(service.addPayableSettlementDate(TITLE_ID, '2026-12-07'))
+			.resolves.toMatchObject({
+				status: 'quitado',
+				paidOn: '2026-12-07',
+			})
+		expect(manager.query).toHaveBeenLastCalledWith(
+			expect.stringContaining('SET paid_on = $1'),
+			['2026-12-07', TITLE_ID],
 		)
 	})
 
