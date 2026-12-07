@@ -18,6 +18,7 @@ export function UsersPage() {
   const users = useQuery({ queryKey: ['users'], queryFn: () => api.get<EntityRow[]>('/users') })
   const roles = useQuery({ queryKey: ['roles'], queryFn: () => api.get<EntityRow[]>('/roles') })
   const employees = useQuery({ queryKey: ['employees'], queryFn: () => api.get<EntityRow[]>('/employees') })
+  const roleNames = new Map((roles.data ?? []).map(role => [String(role.id), String(role.name)]))
   const save = useMutation({
     mutationFn: ({ id, values }: { id?: string; values: UserForm }) =>
       id ? api.put<EntityRow>(`/users/${id}`, { ...values, employeeId: values.employeeId || null }) : api.post<EntityRow>('/users', { ...values, employeeId: values.employeeId || null }),
@@ -39,7 +40,12 @@ export function UsersPage() {
   }
   const columns: EntityColumn[] = [
     { id: 'email', header: 'E-mail', accessor: row => row.email, cell: row => String(row.email) },
-    { id: 'roleId', header: 'Perfil', accessor: row => row.roleId, cell: row => String(row.roleId) },
+    {
+      id: 'roleId',
+      header: 'Perfil',
+      accessor: row => roleNames.get(String(row.roleId)) ?? '',
+      cell: row => roleNames.get(String(row.roleId)) ?? (roles.isLoading ? 'Carregando...' : 'Perfil não encontrado'),
+    },
     { id: 'active', header: 'Ativo', accessor: row => row.active, cell: row => row.active ? 'Sim' : 'Não' },
   ]
   return (

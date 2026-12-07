@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../shared/api/client'
 import { Permission } from '../../shared/auth/permissions'
+import { formatEmployeeSector } from '../../shared/employee-sectors'
+import { formatDate } from '../../shared/formatters'
 import { usePermissions } from '../../shared/auth/use-permissions'
 import { EntityList, type EntityColumn, type EntityRow } from '../shared/entity-list'
 import { EmployeeFormModal, type EmployeeForm } from './employee-form-modal.component'
@@ -36,12 +38,12 @@ export function EmployeesPage() {
   const columns: EntityColumn[] = [
     { id: 'registration', header: 'Matrícula', accessor: row => row.registration, cell: row => String(row.registration) },
     { id: 'name', header: 'Nome', accessor: row => row.name, cell: row => String(row.name) },
-    { id: 'sector', header: 'Setor', accessor: row => row.sector, cell: row => String(row.sector) },
+    { id: 'sector', header: 'Setor', accessor: row => row.sector, cell: row => formatEmployeeSector(String(row.sector)) },
     {
       id: 'admissionDate',
       header: 'Admissão',
       accessor: row => row.admissionDate,
-      cell: row => String(row.admissionDate).split('-').reverse().join('/'),
+      cell: row => formatDate(row.admissionDate),
     },
   ]
   return (

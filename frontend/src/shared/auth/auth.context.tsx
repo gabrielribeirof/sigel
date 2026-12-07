@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, ApiError } from '../api/client'
+import { ModalDialog } from '../ui/modal-dialog'
 import { AuthContext, type AuthContextValue, type AuthUser } from './auth-context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -52,5 +53,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionExpired(false)
     },
   }), [isLoading, sessionExpired, user])
-  return <AuthContext.Provider value={value}>{children}{sessionExpired && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"><div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-xl font-bold text-slate-900">Sessão encerrada</h2><p className="mt-2 text-sm text-slate-600">Sua autenticação não está mais válida. Entre novamente para continuar com segurança.</p><button className="button-primary mt-6 w-full" onClick={value.dismissSessionExpired}>Entrar novamente</button></div></div>}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {sessionExpired && (
+        <ModalDialog
+          className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          labelledBy="session-expired-title"
+          onClose={value.dismissSessionExpired}
+          overlayClassName="z-50"
+        >
+          <h2 className="text-xl font-bold text-slate-900" id="session-expired-title">
+            Sessão encerrada
+          </h2>
+          <p className="mt-2 text-sm text-slate-600">
+            Sua autenticação não está mais válida. Entre novamente para continuar com segurança.
+          </p>
+          <button className="button-primary mt-6 w-full" onClick={value.dismissSessionExpired}>
+            Entrar novamente
+          </button>
+        </ModalDialog>
+      )}
+    </AuthContext.Provider>
+  )
 }

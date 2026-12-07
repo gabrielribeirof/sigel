@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm, useWatch } from 'react-hook-form'
 import { api, ApiError } from '../../shared/api/client'
+import { formatTaxDocument, unmaskTaxDocument } from '../../shared/formatters'
 import { Permission, type PermissionBit } from '../../shared/auth/permissions'
 import { usePermissions } from '../../shared/auth/use-permissions'
 import { EntityList, type EntityColumn, type EntityRow } from '../shared/entity-list'
@@ -20,17 +21,28 @@ function PartyModal({ kind, editing, onClose, onSave }: {
   kind: Kind; editing: EntityRow | null; onClose: () => void; onSave: (form: PartyForm) => Promise<void>
 }) {
   const [serverError, setServerError] = useState('')
-  const { register, control, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<PartyForm>({
+  const defaultType = (editing?.type as 'PF' | 'PJ') ?? (kind === 'suppliers' ? 'PJ' : 'PF')
+  const { register, control, getValues, handleSubmit, setError, setValue, formState: { errors, isSubmitting } } = useForm<PartyForm>({
     defaultValues: {
-      type: (editing?.type as 'PF' | 'PJ') ?? (kind === 'suppliers' ? 'PJ' : 'PF'),
+      type: defaultType,
       name: String(editing?.name ?? ''),
-      document: String(editing?.document ?? ''),
+      document: formatTaxDocument(
+        String(editing?.document ?? ''),
+        kind === 'suppliers' || defaultType === 'PJ' ? 'CNPJ' : 'CPF',
+      ),
       email: String(editing?.email ?? ''),
       phone: String(editing?.phone ?? ''),
       address: String(editing?.address ?? ''),
     },
   })
   const type = useWatch({ control, name: 'type' })
+  const documentType = kind === 'suppliers' || type === 'PJ' ? 'CNPJ' : 'CPF'
+  const documentField = register('document', { required: 'Informe o documento.' })
+
+  useEffect(() => {
+    setValue('document', formatTaxDocument(getValues('document'), documentType))
+  }, [documentType, getValues, setValue])
+
   const submit = async (values: PartyForm) => {
     setServerError('')
     try {
@@ -74,8 +86,13 @@ function PartyModal({ kind, editing, onClose, onSave }: {
         <input
           className="input mt-2"
           inputMode="numeric"
-          placeholder={kind === 'suppliers' || type === 'PJ' ? '00.000.000/0000-00' : '000.000.000-00'}
-          {...register('document', { required: 'Informe o documento.' })}
+          maxLength={documentType === 'CNPJ' ? 18 : 14}
+          placeholder={documentType === 'CNPJ' ? '00.000.000/0000-00' : '000.000.000-00'}
+          {...documentField}
+          onChange={event => {
+            event.target.value = formatTaxDocument(event.target.value, documentType)
+            void documentField.onChange(event)
+          }}
         />
         <FieldError message={errors.document?.message} />
       </label>
@@ -109,14 +126,15 @@ export function PartiesPage({ kind }: { kind: Kind }) {
   const rows = useQuery({ queryKey: [kind], queryFn: () => api.get<EntityRow[]>(`/${kind}`) })
   const save = useMutation({
     mutationFn: ({ id, values }: { id?: string; values: PartyForm }) => {
+      const unmaskedValues = { ...values, document: unmaskTaxDocument(values.document) }
       const payload = kind === 'customers'
-        ? values
+        ? unmaskedValues
         : {
-            name: values.name,
-            document: values.document,
-            email: values.email,
-            phone: values.phone,
-            address: values.address,
+            name: unmaskedValues.name,
+            document: unmaskedValues.document,
+            email: unmaskedValues.email,
+            phone: unmaskedValues.phone,
+            address: unmaskedValues.address,
           }
       return id ? api.put<EntityRow>(`/${kind}/${id}`, payload) : api.post<EntityRow>(`/${kind}`, payload)
     },
@@ -149,7 +167,15 @@ export function PartiesPage({ kind }: { kind: Kind }) {
         }]
       : []),
     { id: 'name', header: 'Nome', accessor: row => row.name, cell: row => String(row.name) },
-    { id: 'document', header: 'CPF/CNPJ', accessor: row => row.document, cell: row => String(row.document) },
+    {
+      id: 'document',
+      header: 'CPF/CNPJ',
+      accessor: row => row.document,
+      cell: row => formatTaxDocument(
+        String(row.document ?? ''),
+        kind === 'suppliers' || row.type === 'PJ' ? 'CNPJ' : 'CPF',
+      ),
+    },
     { id: 'email', header: 'E-mail', accessor: row => row.email, cell: row => String(row.email ?? '-') },
     { id: 'phone', header: 'Telefone', accessor: row => row.phone, cell: row => String(row.phone ?? '-') },
   ]

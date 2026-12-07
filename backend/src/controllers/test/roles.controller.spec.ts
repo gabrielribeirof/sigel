@@ -4,6 +4,10 @@ import { InMemoryRoleRepository } from '../../infrastructure/repositories/in-mem
 import type { HttpServer, RouteHandler } from '../../infrastructure/http/http.types.js'
 import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { ForbiddenError } from '../../shared/errors/app.error.js'
+import { Permission } from '../../domain/role/permission.js'
+import type { PermissionBit } from '../../domain/role/permission-bit.js'
+import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
+import { Role } from '../../domain/role/role.js'
 
 class InMemoryHttpServer implements HttpServer {
 	public readonly routes = new Map<string, RouteHandler>()
@@ -22,6 +26,17 @@ class AllowingAuthorizer implements Authorizer {
 class DenyingAuthorizer implements Authorizer {
 	public async authorize(): Promise<void> {
 		throw new ForbiddenError()
+	}
+}
+
+class RecordingAuthorizer implements Authorizer {
+	public requirement: PermissionBit | PermissionRequirement | undefined
+
+	public async authorize(
+		_userId: string | undefined,
+		requirement: PermissionBit | PermissionRequirement,
+	): Promise<void> {
+		this.requirement = requirement
 	}
 }
 
@@ -143,5 +158,27 @@ describe('RoleController', () => {
 			params: {},
 			query: {},
 		})).rejects.toThrow(ForbiddenError)
+	})
+
+	it('allows users with ManageUsers to read permission labels', async () => {
+		const authorizer = new RecordingAuthorizer()
+		const httpServer = new InMemoryHttpServer()
+		new RoleController(new RoleService(new InMemoryRoleRepository()), authorizer, httpServer)
+
+		await httpServer.routes.get('GET /permissions')?.({
+			body: {},
+			params: {},
+			query: {},
+			userId: 'user-id',
+		})
+
+		expect(authorizer.requirement).toBeInstanceOf(PermissionRequirement)
+		if (!(authorizer.requirement instanceof PermissionRequirement)) {
+			throw new Error('Expected a permission requirement.')
+		}
+		const role = Role.create({ name: 'User manager' })
+		role.grant(Permission.ManageUsers)
+		expect(role.has(Permission.ManageRoles)).toBe(false)
+		expect(authorizer.requirement.isSatisfiedBy(role)).toBe(true)
 	})
 })

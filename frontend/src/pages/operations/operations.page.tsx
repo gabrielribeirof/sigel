@@ -3,10 +3,43 @@ import type { FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
 import { Permission } from '../../shared/auth/permissions'
+import {
+  formatCurrencyBRL,
+  formatDate,
+  formatEquipmentStatus,
+  formatMonth,
+  formatPercentage,
+} from '../../shared/formatters'
 import { usePermissions } from '../../shared/auth/use-permissions'
 
 type Tab = 'requests' | 'entries' | 'reports'
 type Row = Record<string, unknown> & { id: string }
+
+const reportHeaders: Record<string, string> = {
+  month: 'Mês',
+  type: 'Tipo',
+  status: 'Situação',
+  count: 'Quantidade',
+  total: 'Valor total',
+  category: 'Categoria',
+  quantity: 'Quantidade',
+  daily_rate_total: 'Valor total das diárias',
+  achievement_percent: 'Meta atingida',
+  discount_percent: 'Desconto',
+  rental_count: 'Locações',
+  rental_target: 'Meta',
+}
+
+function formatOperationStatus(value: string): string {
+  const labels: Record<string, string> = {
+    pendente: 'Pendente',
+    aprovada: 'Aprovada',
+    rejeitada: 'Rejeitada',
+    aberto: 'Em aberto',
+    quitado: 'Quitado',
+  }
+  return labels[value] ?? formatEquipmentStatus(value)
+}
 
 export function OperationsPage() {
   const { can } = usePermissions()
@@ -63,6 +96,20 @@ export function OperationsPage() {
     enabled: tab === 'reports' && canReadReports,
   })
 
+  const reportValue = (key: string, value: unknown) => {
+    if (value == null) return '—'
+    if (key === 'month') return formatMonth(value)
+    if (key === 'status') return formatOperationStatus(String(value))
+    if (key === 'requested_at' || key === 'registered_at') return formatDate(value)
+    if (key === 'total' || key === 'daily_rate_total') return formatCurrencyBRL(String(value))
+    if (key === 'discount_percent' || key === 'achievement_percent') {
+      return formatPercentage(String(value))
+    }
+    if (key === 'type' && value === 'receber') return 'A receber'
+    if (key === 'type' && value === 'pagar') return 'A pagar'
+    return String(value)
+  }
+
   async function submitRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!canManageRequests) return
@@ -108,17 +155,18 @@ export function OperationsPage() {
   const display = (value: unknown) => (value == null ? '—' : String(value))
 
   return (
-    <section className="space-y-5 p-6">
+    <section className="space-y-5">
       <header>
-        <h1 className="text-2xl font-bold">Operações e relatórios</h1>
-        <p className="text-sm text-slate-500">
+        <h1 className="page-title">Operações e relatórios</h1>
+        <p className="mt-1 text-sm text-slate-500">
           Solicitações internas, entradas de estoque e consultas.
         </p>
       </header>
-      <div className="flex flex-wrap gap-2">
+      <nav aria-label="Seções de operações" className="flex flex-wrap gap-2">
         {tabs.filter(item => item.visible).map(item => (
           <button
-            className={`rounded px-4 py-2 ${tab === item.id ? 'bg-blue-700 text-white' : 'border bg-white'}`}
+            aria-current={tab === item.id ? 'page' : undefined}
+            className={tab === item.id ? 'button-primary' : 'button-secondary'}
             key={item.id}
             onClick={() => setTab(item.id)}
             type="button"
@@ -126,91 +174,103 @@ export function OperationsPage() {
             {item.label}
           </button>
         ))}
-      </div>
-      {message && <p role="status" className="text-sm text-blue-700">{message}</p>}
+      </nav>
+      {message && <p className="card px-4 py-3 text-sm text-violet-700" role="status">{message}</p>}
 
       {tab === 'requests' && canViewRequests && (
         <div className="space-y-4">
           {canManageRequests && (
             <form
               onSubmit={event => void submitRequest(event)}
-              className="space-y-3 rounded border bg-white p-4"
+              className="card space-y-4 p-5"
             >
-              <h2 className="font-semibold">Registrar solicitação de aquisição</h2>
-              <select
-                required
-                className="w-full rounded border p-2"
-                value={equipmentId}
-                onChange={event => setEquipmentId(event.target.value)}
-              >
-                <option value="">Selecione equipamento</option>
-                {(equipments.data ?? []).map(item => (
-                  <option key={item.id} value={item.id}>
-                    {display(item.name)} ({display(item.code)})
-                  </option>
-                ))}
-              </select>
-              <label className="block text-sm">
-                Quantidade
-                <input
-                  min={1}
-                  type="number"
-                  className="ml-2 rounded border p-2"
-                  value={quantity}
-                  onChange={event => setQuantity(Number(event.target.value))}
-                />
-              </label>
-              <textarea
-                className="w-full rounded border p-2"
-                placeholder="Justificativa (opcional)"
-                value={justification}
-                onChange={event => setJustification(event.target.value)}
-              />
-              <button className="rounded bg-blue-700 px-4 py-2 text-white" type="submit">
+              <h2 className="text-lg font-semibold">Registrar solicitação de aquisição</h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
+                  Equipamento
+                  <select
+                    required
+                    className="input mt-2"
+                    value={equipmentId}
+                    onChange={event => setEquipmentId(event.target.value)}
+                  >
+                    <option value="">Selecione equipamento</option>
+                    {(equipments.data ?? []).map(item => (
+                      <option key={item.id} value={item.id}>
+                        {display(item.name)} ({display(item.code)})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-sm font-medium text-slate-700">
+                  Quantidade
+                  <input
+                    className="input mt-2"
+                    min={1}
+                    type="number"
+                    value={quantity}
+                    onChange={event => setQuantity(Number(event.target.value))}
+                  />
+                </label>
+                <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
+                  Justificativa (opcional)
+                  <textarea
+                    className="input mt-2"
+                    value={justification}
+                    onChange={event => setJustification(event.target.value)}
+                  />
+                </label>
+              </div>
+              <button className="button-primary" type="submit">
                 Enviar solicitação
               </button>
             </form>
           )}
-          <div className="rounded border bg-white p-4">
-            <h2 className="mb-3 font-semibold">Solicitações pendentes e histórico</h2>
+          <div className="card overflow-hidden">
+            <h2 className="border-b border-slate-200 px-5 py-4 text-lg font-semibold">Solicitações pendentes e histórico</h2>
             {requests.isLoading ? (
-              <p>Carregando...</p>
+              <p className="p-5 text-slate-500">Carregando...</p>
             ) : requests.isError ? (
-              <p className="text-red-600">Não foi possível carregar as solicitações.</p>
+              <p className="p-5 text-rose-600">Não foi possível carregar as solicitações.</p>
             ) : (
               <>
-                {(requests.data ?? []).map(request => (
-                  <div
-                    key={request.id}
-                    className="flex flex-wrap items-center justify-between gap-3 border-t py-3"
-                  >
-                    <div>
-                      <p className="font-medium">
-                        {display(request.status)} — {display(request.requested_at)}
-                      </p>
-                      <p className="text-sm text-slate-500">{display(request.justification)}</p>
-                    </div>
-                    {canEvaluateRequests && request.status === 'pendente' && (
-                      <div className="flex gap-2">
-                        <button
-                          className="rounded bg-emerald-700 px-3 py-1 text-white"
-                          onClick={() => void evaluate(request.id, 'aprovada')}
-                          type="button"
-                        >
-                          Aprovar
-                        </button>
-                        <button
-                          className="rounded bg-red-600 px-3 py-1 text-white"
-                          onClick={() => void evaluate(request.id, 'rejeitada')}
-                          type="button"
-                        >
-                          Rejeitar
-                        </button>
+                {(requests.data ?? []).length ? (
+                  <div className="divide-y divide-slate-100">
+                    {(requests.data ?? []).map(request => (
+                      <div
+                        key={request.id}
+                        className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900">
+                            {formatOperationStatus(String(request.status))} — {formatDate(request.requested_at)}
+                          </p>
+                          <p className="mt-1 text-sm text-slate-500">{display(request.justification)}</p>
+                        </div>
+                        {canEvaluateRequests && request.status === 'pendente' && (
+                          <div className="flex gap-2">
+                            <button
+                              className="button-primary"
+                              onClick={() => void evaluate(request.id, 'aprovada')}
+                              type="button"
+                            >
+                              Aprovar
+                            </button>
+                            <button
+                              className="button-secondary"
+                              onClick={() => void evaluate(request.id, 'rejeitada')}
+                              type="button"
+                            >
+                              Rejeitar
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    )}
+                    ))}
                   </div>
-                ))}
-                {!requests.data?.length && <p className="text-slate-500">Nenhuma solicitação.</p>}
+                ) : (
+                  <p className="p-5 text-slate-500">Nenhuma solicitação.</p>
+                )}
               </>
             )}
           </div>
@@ -221,85 +281,100 @@ export function OperationsPage() {
         <div className="space-y-4">
           <form
             onSubmit={event => void submitEntry(event)}
-            className="space-y-3 rounded border bg-white p-4"
+            className="card space-y-4 p-5"
           >
-            <h2 className="font-semibold">
+            <h2 className="text-lg font-semibold">
               Registrar entrada por compra ou retorno de manutenção
             </h2>
-            <select
-              required
-              className="w-full rounded border p-2"
-              value={equipmentId}
-              onChange={event => setEquipmentId(event.target.value)}
-            >
-              <option value="">Selecione equipamento</option>
-              {(equipments.data ?? []).map(item => (
-                <option key={item.id} value={item.id}>
-                  {display(item.name)} ({display(item.code)}) — {display(item.status)}
-                </option>
-              ))}
-            </select>
-            <select
-              className="w-full rounded border p-2"
-              value={entryType}
-              onChange={event => setEntryType(event.target.value)}
-            >
-              <option value="compra">Compra</option>
-              <option value="retorno_manutencao">Retorno da manutenção</option>
-            </select>
-            <label className="block text-sm">
-              Quantidade
-              <input
-                type="number"
-                min={1}
-                className="ml-2 rounded border p-2"
-                value={quantity}
-                onChange={event => setQuantity(Number(event.target.value))}
-              />
-            </label>
-            <input
-              className="w-full rounded border p-2"
-              placeholder="Fornecedor (opcional)"
-              value={supplierName}
-              onChange={event => setSupplierName(event.target.value)}
-            />
-            <input
-              className="w-full rounded border p-2"
-              placeholder="Observação / referência"
-              value={note}
-              onChange={event => setNote(event.target.value)}
-            />
-            <button className="rounded bg-blue-700 px-4 py-2 text-white" type="submit">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-slate-700 sm:col-span-2">
+                Equipamento
+                <select
+                  required
+                  className="input mt-2"
+                  value={equipmentId}
+                  onChange={event => setEquipmentId(event.target.value)}
+                >
+                  <option value="">Selecione equipamento</option>
+                  {(equipments.data ?? []).map(item => (
+                    <option key={item.id} value={item.id}>
+                      {display(item.name)} ({display(item.code)}) — {formatEquipmentStatus(String(item.status ?? ''))}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Tipo de entrada
+                <select className="input mt-2" value={entryType} onChange={event => setEntryType(event.target.value)}>
+                  <option value="compra">Compra</option>
+                  <option value="retorno_manutencao">Retorno da manutenção</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Quantidade
+                <input
+                  className="input mt-2"
+                  min={1}
+                  type="number"
+                  value={quantity}
+                  onChange={event => setQuantity(Number(event.target.value))}
+                />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Fornecedor (opcional)
+                <input className="input mt-2" value={supplierName} onChange={event => setSupplierName(event.target.value)} />
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Observação / referência
+                <input className="input mt-2" value={note} onChange={event => setNote(event.target.value)} />
+              </label>
+            </div>
+            <button className="button-primary" type="submit">
               Registrar entrada
             </button>
           </form>
-          <div className="rounded border bg-white p-4">
-            <h2 className="font-semibold">Histórico de entradas</h2>
+          <div className="card overflow-hidden">
+            <h2 className="border-b border-slate-200 px-5 py-4 text-lg font-semibold">Histórico de entradas</h2>
             {entries.isLoading ? (
-              <p>Carregando...</p>
+              <p className="p-5 text-slate-500">Carregando...</p>
             ) : entries.isError ? (
-              <p className="text-red-600">Não foi possível carregar as entradas.</p>
+              <p className="p-5 text-rose-600">Não foi possível carregar as entradas.</p>
             ) : (
-              <>
-                {(entries.data ?? []).map(entry => (
-                  <p className="border-t py-2 text-sm" key={entry.id}>
-                    {display(entry.registered_at)} — {display(entry.equipment_name)} —{' '}
-                    {display(entry.entry_type)} — qtd. {display(entry.quantity)}
-                  </p>
-                ))}
-                {!entries.data?.length && <p className="text-slate-500">Nenhuma entrada.</p>}
-              </>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      {['Data', 'Equipamento', 'Tipo', 'Quantidade'].map(header => (
+                        <th className="whitespace-nowrap px-4 py-3 font-semibold" key={header}>{header}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(entries.data ?? []).map(entry => (
+                      <tr className="border-t border-slate-100" key={entry.id}>
+                        <td className="px-4 py-3">{formatDate(entry.registered_at)}</td>
+                        <td className="px-4 py-3">{display(entry.equipment_name)}</td>
+                        <td className="px-4 py-3">{entry.entry_type === 'retorno_manutencao' ? 'Retorno da manutenção' : 'Compra'}</td>
+                        <td className="px-4 py-3">{display(entry.quantity)}</td>
+                      </tr>
+                    ))}
+                    {!entries.data?.length && (
+                      <tr><td className="px-4 py-5 text-slate-500" colSpan={4}>Nenhuma entrada.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             )}
           </div>
         </div>
       )}
 
       {tab === 'reports' && canReadReports && (
-        <div className="space-y-4 rounded border bg-white p-4">
-          <h2 className="font-semibold">Consultas (RF_S11, RF_S12, RF_S13)</h2>
+        <div className="card space-y-4 p-5">
+          <h2 className="text-lg font-semibold">Relatórios</h2>
           <div className="flex flex-wrap gap-3">
             <select
-              className="rounded border p-2"
+              className="input max-w-lg"
               value={report}
               onChange={event => setReport(event.target.value)}
             >
@@ -310,20 +385,20 @@ export function OperationsPage() {
             {report === 'financial-monthly' && (
               <input
                 type="month"
-                className="rounded border p-2"
+                className="input max-w-56"
                 value={month}
                 onChange={event => setMonth(event.target.value)}
               />
             )}
             {report === 'stock-position' && (
               <select
-                className="rounded border p-2"
+                className="input max-w-56"
                 value={status}
                 onChange={event => setStatus(event.target.value)}
               >
                 <option value="">Todas situações</option>
                 {['disponivel', 'locado', 'manutencao', 'baixado'].map(itemStatus => (
-                  <option key={itemStatus}>{itemStatus}</option>
+                  <option key={itemStatus} value={itemStatus}>{formatEquipmentStatus(itemStatus)}</option>
                 ))}
               </select>
             )}
@@ -337,25 +412,25 @@ export function OperationsPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-100">
+                <thead className="bg-slate-50 text-slate-500">
                   <tr>
                     {Object.keys(reportData.data?.[0] ?? {}).map(key => (
-                      <th className="p-2" key={key}>{key}</th>
+                      <th className="whitespace-nowrap px-4 py-3 font-semibold" key={key}>{reportHeaders[key] ?? key}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {(reportData.data ?? []).map((row, index) => (
-                    <tr className="border-t" key={index}>
+                    <tr className="border-t border-slate-100" key={index}>
                       {Object.keys(row).map(key => (
-                        <td className="p-2" key={key}>{display(row[key])}</td>
+                        <td className="px-4 py-3" key={key}>{reportValue(key, row[key])}</td>
                       ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
               {!reportData.data?.length && (
-                <p className="p-3 text-slate-500">Nenhum dado para os filtros selecionados.</p>
+                <p className="p-5 text-slate-500">Nenhum dado para os filtros selecionados.</p>
               )}
             </div>
           )}

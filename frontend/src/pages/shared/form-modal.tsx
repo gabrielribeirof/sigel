@@ -1,4 +1,5 @@
-import type { FormEvent, ReactNode } from 'react'
+import { useId, type FormEvent, type ReactNode } from 'react'
+import { ModalDialog } from '../../shared/ui/modal-dialog'
 
 type FormModalProps = {
   title: string
@@ -19,23 +20,30 @@ export function FormModal({
   onSubmit,
   children,
 }: FormModalProps) {
+  const titleId = useId()
+
   return (
-    <div className="fixed inset-0 z-10 flex items-center justify-center bg-slate-950/50 p-4">
+    <ModalDialog
+      className="max-h-[90vh] w-full max-w-xl overflow-auto rounded-2xl bg-white shadow-2xl"
+      isDismissible={!isSubmitting}
+      labelledBy={titleId}
+      onClose={onClose}
+    >
       <form
-        className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-auto rounded-2xl bg-white p-6 shadow-2xl"
+        className="space-y-4 p-6"
         noValidate={noValidate}
         onSubmit={onSubmit}
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-xl font-bold">{title}</h2>
-          <button aria-label="Fechar" className="text-2xl text-slate-400" onClick={onClose} type="button">
+          <h2 className="text-xl font-bold" id={titleId}>{title}</h2>
+          <button aria-label="Fechar" className="text-2xl text-slate-400 disabled:cursor-not-allowed" disabled={isSubmitting} onClick={onClose} type="button">
             ×
           </button>
         </div>
         {serverError && <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{serverError}</div>}
         {children}
         <div className="flex justify-end gap-3 pt-2">
-          <button className="button-secondary" onClick={onClose} type="button">
+          <button className="button-secondary" disabled={isSubmitting} onClick={onClose} type="button">
             Cancelar
           </button>
           <button className="button-primary" disabled={isSubmitting} type="submit">
@@ -43,6 +51,6 @@ export function FormModal({
           </button>
         </div>
       </form>
-    </div>
+    </ModalDialog>
   )
 }

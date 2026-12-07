@@ -3,6 +3,16 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
 import { Permission, PermissionRequirement } from '../../shared/auth/permissions'
+import {
+  formatCurrencyBRL,
+  formatCurrencyInputValue,
+  formatDate,
+  formatEquipmentStatus,
+  formatPercentage,
+  formatPercentageInput,
+  formatPercentageInputValue,
+  parseCurrencyInput,
+} from '../../shared/formatters'
 import { usePermissions } from '../../shared/auth/use-permissions'
 import { EntityList, type EntityColumn, type EntityRow } from '../shared/entity-list'
 import { FormModal } from '../shared/form-modal'
@@ -90,6 +100,9 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
       const data = { ...values }
       delete data.id
       if (kind === 'promotions' && !Array.isArray(data.equipmentIds)) data.equipmentIds = []
+      if (kind === 'promotions' && typeof data.discountPercent === 'string') {
+        data.discountPercent = Number(data.discountPercent.replace(',', '.'))
+      }
       return id ? api.put(`/${kind}/${id}`, data) : api.post(`/${kind}`, data)
     },
     onSuccess: async () => {
@@ -113,11 +126,13 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const open = (row?: CatalogRecord) => {
     if (!canManage) return
     setEditing(row ?? null)
-    setForm(
-      row
-        ? { ...row, equipmentIds: Array.isArray(row.equipmentIds) ? row.equipmentIds : [] }
-        : { status: 'disponivel', equipmentIds: [] },
-    )
+    const initialForm: CatalogFormValues = row
+      ? { ...row, equipmentIds: Array.isArray(row.equipmentIds) ? row.equipmentIds : [] }
+      : { status: 'disponivel', equipmentIds: [] }
+    if (kind === 'promotions' && row) {
+      initialForm.discountPercent = formatPercentageInputValue(row.discountPercent)
+    }
+    setForm(initialForm)
     setFormError('')
     setDeleteError('')
   }
@@ -140,7 +155,14 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
       id: field.key,
       header: field.label,
       accessor: row => row[field.key],
-      cell: row => String(row[field.key] ?? ''),
+      cell: row => {
+        const value = row[field.key]
+        if (field.key === 'dailyRate') return formatCurrencyBRL(String(value ?? ''))
+        if (field.key === 'discountPercent') return formatPercentage(String(value ?? ''))
+        if (field.key === 'status') return formatEquipmentStatus(String(value ?? ''))
+        if (field.kind === 'date') return formatDate(value)
+        return String(value ?? '')
+      },
     }))
   const rows: EntityRow[] = (records.data ?? []).map(record => {
     const row: EntityRow = { id: record.id }
@@ -240,7 +262,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
                     : (field.options ?? []).map(value => ({ value, label: value }))
                   ).map(option => (
                     <option key={option.value} value={option.value}>
-                      {option.label}
+                      {field.key === 'status' ? formatEquipmentStatus(option.label) : option.label}
                     </option>
                   ))}
                 </select>
@@ -253,24 +275,37 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
               ) : (
                 <input
                   className="input mt-2"
-                  max={field.key === 'discountPercent' ? 100 : undefined}
-                  min={field.key === 'discountPercent' || field.kind === 'number' ? 0 : undefined}
-                  onChange={event =>
-                    updateField(
-                      field.key,
-                      field.kind === 'number' ? Number(event.target.value) : event.target.value,
-                    )
-                  }
+                  inputMode={field.key === 'dailyRate' || field.key === 'discountPercent' ? 'decimal' : undefined}
+                  maxLength={field.key === 'discountPercent' ? 6 : undefined}
+                  onChange={event => {
+                    if (field.key === 'dailyRate') {
+                      updateField(field.key, parseCurrencyInput(event.target.value) ?? '')
+                    } else if (field.key === 'discountPercent') {
+                      updateField(field.key, formatPercentageInput(event.target.value))
+                    } else {
+                      updateField(
+                        field.key,
+                        field.kind === 'number' ? Number(event.target.value) : event.target.value,
+                      )
+                    }
+                  }}
+                  pattern={field.key === 'discountPercent'
+                    ? '(?:100(?:,0{1,2})?|[0-9]{1,2}(?:,[0-9]{1,2})?)'
+                    : undefined}
                   required={field.required}
                   step={
-                    field.key === 'discountPercent' || field.key === 'dailyRate'
-                      ? '0.01'
-                      : field.kind === 'number'
-                        ? '1'
-                        : undefined
+                    field.kind === 'number' && field.key !== 'discountPercent' && field.key !== 'dailyRate'
+                      ? '1'
+                      : undefined
                   }
-                  type={field.kind ?? 'text'}
-                  value={String(form[field.key] ?? '')}
+                  type={field.key === 'dailyRate' || field.key === 'discountPercent'
+                    ? 'text'
+                    : field.kind ?? 'text'}
+                  value={
+                    field.key === 'dailyRate'
+                      ? formatCurrencyInputValue(form[field.key])
+                      : String(form[field.key] ?? '')
+                  }
                 />
               )}
             </label>

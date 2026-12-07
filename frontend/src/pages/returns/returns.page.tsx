@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
+import { formatDate } from '../../shared/formatters'
 
 type Pending = {
   id: string
@@ -127,7 +128,7 @@ export function ReturnsPage() {
                 <div>
                   <p className="font-medium text-slate-900">{rental.customerName}</p>
                   <p className="text-sm text-slate-500">
-                    Retirada: {rental.pickupDate} · Prevista: {rental.expectedReturnDate} ·{' '}
+                    Retirada: {formatDate(rental.pickupDate)} · Prevista: {formatDate(rental.expectedReturnDate)} ·{' '}
                     {rental.itemCount} equipamento(s)
                   </p>
                 </div>

@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
+import {
+  formatCurrencyBRL,
+  formatCurrencyInputValue,
+  formatDate,
+  parseCurrencyInput,
+} from '../../shared/formatters'
 
 type Customer = { id: string; name: string; document: string; type: string }
 type Option = {
@@ -24,8 +30,7 @@ type Preview = {
   items: Array<Item & { available: number; dailyRate: number }>
 }
 
-const money = (cents: number) =>
-  (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+const money = (cents: number) => formatCurrencyBRL(cents / 100)
 
 export function RentalsPage() {
   const client = useQueryClient()
@@ -295,15 +300,12 @@ export function RentalsPage() {
                     Valor (R$)
                     <input
                       className="input mt-2"
-                      defaultValue=""
-                      min="0.01"
+                      inputMode="decimal"
                       onChange={event =>
-                        editInstallment(index, {
-                          amountCents: Math.round(Number(event.target.value) * 100),
-                        })
+                        editInstallment(index, { amountCents: Math.round((parseCurrencyInput(event.target.value) ?? 0) * 100) })
                       }
-                      step="0.01"
-                      type="number"
+                      type="text"
+                      value={row.amountCents > 0 ? formatCurrencyInputValue(row.amountCents / 100) : ''}
                     />
                   </label>
                   <label className="text-sm font-medium text-slate-700">
@@ -358,7 +360,7 @@ export function RentalsPage() {
             <h3 className="font-semibold text-slate-900">Resumo da locação</h3>
             <p>Cliente: {preview.customer.name}</p>
             <p>
-              Retirada: {preview.pickupDate} · Devolução prevista: {preview.returnDate}
+              Retirada: {formatDate(preview.pickupDate)} · Devolução prevista: {formatDate(preview.returnDate)}
             </p>
             {preview.items.map(item => (
               <p key={`${item.categoryId}|${item.name}`}>
@@ -371,8 +373,8 @@ export function RentalsPage() {
             </p>
             {preview.installments.map((row, index) => (
               <p key={index}>
-                Parcela {index + 1} · {money(row.amountCents)} · Vencimento {row.dueDate} ·{' '}
-                {row.paidOn ? `Pago em ${row.paidOn}` : 'Em aberto'}
+                Parcela {index + 1} · {money(row.amountCents)} · Vencimento {formatDate(row.dueDate)} ·{' '}
+                {row.paidOn ? `Pago em ${formatDate(row.paidOn)}` : 'Em aberto'}
               </p>
             ))}
             <div className="flex justify-end gap-2">
@@ -421,8 +423,8 @@ export function RentalsPage() {
                 {(rentals.data ?? []).map(rental => (
                   <tr className="border-t border-slate-100" key={String(rental.id)}>
                     <td className="p-3">{String(rental.customerName)}</td>
-                    <td className="p-3 text-center">{String(rental.pickupDate)}</td>
-                    <td className="p-3 text-center">{String(rental.expectedReturnDate)}</td>
+                    <td className="p-3 text-center">{formatDate(rental.pickupDate)}</td>
+                    <td className="p-3 text-center">{formatDate(rental.expectedReturnDate)}</td>
                     <td className="p-3 text-center">{String(rental.itemCount)}</td>
                     <td className="p-3 text-center">{String(rental.status)}</td>
                   </tr>

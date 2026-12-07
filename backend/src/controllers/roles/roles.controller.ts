@@ -32,7 +32,10 @@ export class RoleController {
 	}
 
 	public async permissions(request: Request): Promise<Response> {
-		await this.authorizer.authorize(request.userId, Permission.ManageRoles)
+		await this.authorizer.authorize(
+			request.userId,
+			PermissionRequirement.any(Permission.ManageRoles, Permission.ManageUsers),
+		)
 		return {
 			statusCode: StatusCode.Ok,
 			body: permissionEntries().map(({ key, keyName, bit }) => ({

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { ApiError } from '../../shared/api/client'
+import { EMPLOYEE_SECTOR_LABELS } from '../../shared/employee-sectors'
 import { FieldError } from '../../shared/forms/field-error'
 import type { EntityRow } from '../shared/entity-list'
 import { FormModal } from '../shared/form-modal'
@@ -39,7 +40,7 @@ export function EmployeeFormModal({ editing, onClose, onSave }: { editing: Entit
     <FormModal isSubmitting={isSubmitting} onClose={onClose} onSubmit={event => void handleSubmit(submit)(event)} serverError={serverError} title={`${editing ? 'Editar' : 'Novo'} funcionário`}>
       <label className="block text-sm font-medium text-slate-700">Matrícula<input className="input mt-2" {...register('registration', { required: 'Informe a matrícula.' })} /><FieldError message={errors.registration?.message} /></label>
       <label className="block text-sm font-medium text-slate-700">Nome<input className="input mt-2" {...register('name', { required: 'Informe o nome.' })} /><FieldError message={errors.name?.message} /></label>
-      <label className="block text-sm font-medium text-slate-700">Setor<select className="input mt-2" {...register('sector', { required: 'Selecione o setor.' })}><option value="">Selecione...</option><option value="logistics">Logística</option><option value="assembly">Montagem</option><option value="service">Serviço</option><option value="administrative">Administrativo</option></select><FieldError message={errors.sector?.message} /></label>
+      <label className="block text-sm font-medium text-slate-700">Setor<select className="input mt-2" {...register('sector', { required: 'Selecione o setor.' })}><option value="">Selecione...</option>{Object.entries(EMPLOYEE_SECTOR_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><FieldError message={errors.sector?.message} /></label>
       <label className="block text-sm font-medium text-slate-700">Data de admissão<input type="date" className="input mt-2" {...register('admissionDate', { required: 'Informe a data.' })} /><FieldError message={errors.admissionDate?.message} /></label>
       <label className="block text-sm font-medium text-slate-700">Data de desligamento (opcional)<input type="date" className="input mt-2" {...register('terminationDate')} /><FieldError message={errors.terminationDate?.message} /></label>
     </FormModal>
