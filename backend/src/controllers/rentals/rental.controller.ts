@@ -15,36 +15,68 @@ export class RentalController {
 		http.register('POST', '/returns/:id/preview', req => this.previewReturn(req))
 		http.register('POST', '/returns/:id/complete', req => this.completeReturn(req))
 	}
+
 	private async options(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterRentals)
-		return { statusCode: StatusCode.Ok, body: await this.service.options() }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.options(),
+		}
 	}
+
 	private async list(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterRentals)
-		return { statusCode: StatusCode.Ok, body: await this.service.list() }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.list(),
+		}
 	}
+
 	private async preview(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterRentals)
-		return { statusCode: StatusCode.Ok, body: await this.service.preview(req.body) }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.preview(req.body),
+		}
 	}
+
 	private async register(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterRentals)
-		return { statusCode: StatusCode.Created, body: await this.service.register(req.body, req.userId!) }
+		return {
+			statusCode: StatusCode.Created,
+			body: await this.service.register(req.body, req.userId!),
+		}
 	}
+
 	private async pendingReturns(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterReturns)
-		return { statusCode: StatusCode.Ok, body: await this.service.pendingReturns() }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.pendingReturns(),
+		}
 	}
+
 	private async returnDetails(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterReturns)
-		return { statusCode: StatusCode.Ok, body: await this.service.returnDetails(req.params.id) }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.returnDetails(req.params.id),
+		}
 	}
+
 	private async previewReturn(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterReturns)
-		return { statusCode: StatusCode.Ok, body: await this.service.previewReturn(req.params.id, req.body) }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.previewReturn(req.params.id, req.body),
+		}
 	}
+
 	private async completeReturn(req: Request): Promise<Response> {
 		await this.authorizer.authorize(req.userId, Permission.RegisterReturns)
-		return { statusCode: StatusCode.Ok, body: await this.service.completeReturn(req.params.id, req.body) }
+		return {
+			statusCode: StatusCode.Ok,
+			body: await this.service.completeReturn(req.params.id, req.body),
+		}
 	}
 }

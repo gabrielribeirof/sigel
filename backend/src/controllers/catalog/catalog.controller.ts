@@ -147,8 +147,10 @@ export class CatalogController {
 				}
 				const start = String(v.startDate)
 				const end = String(v.endDate)
-				const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
-					&& !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
+				const validDate = (value: string): boolean => {
+					if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+					return !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
+				}
 				if (!validDate(start) || !validDate(end)) {
 					throw new Error('Informe datas válidas.')
 				}

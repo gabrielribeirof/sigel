@@ -4,18 +4,37 @@ import { TypeORMDataSource } from '../config/typeorm/data-source.js'
 import { AppError } from '../shared/errors/app.error.js'
 import { quoteRental, type Installment } from './rental-settlement.js'
 
-type ItemInput = { categoryId: string; name: string; quantity: number }
-type RentalInput = { customerId: string; pickupDate: string; returnDate: string; items: ItemInput[]; promotionId: string | null; installments: Installment[] }
+type ItemInput = {
+	categoryId: string
+	name: string
+	quantity: number
+}
+type RentalInput = {
+	customerId: string
+	pickupDate: string
+	returnDate: string
+	items: ItemInput[]
+	promotionId: string | null
+	installments: Installment[]
+}
 
-function invalid(message: string): never { throw new AppError('INVALID_PARAMETERS', message) }
+const UUID_PATTERN
+	= /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function invalid(message: string): never {
+	throw new AppError('INVALID_PARAMETERS', message)
+}
+
 function uuid(value: unknown): value is string {
-	return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
+	return typeof value === 'string' && UUID_PATTERN.test(value)
 }
+
 function date(value: unknown): value is string {
-	return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-		&& !Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))
-		&& new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+	const parsedDate = new Date(`${value}T00:00:00.000Z`)
+	return !Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === value
 }
+
 export function parseRental(value: unknown): RentalInput {
 	const body = (value ?? {}) as Record<string, unknown>
 	const { customerId, pickupDate, returnDate, items } = body
@@ -26,14 +45,20 @@ export function parseRental(value: unknown): RentalInput {
 	const seen = new Set<string>()
 	const parsed: ItemInput[] = []
 	for (const item of items) {
-		if (!item || !uuid(item.categoryId) || typeof item.name !== 'string' || !item.name.trim()
-			|| !Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+		if (!item || !uuid(item.categoryId) || typeof item.name !== 'string' || !item.name.trim()) {
+			return invalid('Selecione equipamentos válidos e informe quantidades inteiras positivas.')
+		}
+		if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) {
 			return invalid('Selecione equipamentos válidos e informe quantidades inteiras positivas.')
 		}
 		const key = JSON.stringify([item.categoryId, item.name.trim()])
 		if (seen.has(key)) return invalid('Equipamento repetido. Ajuste a quantidade na linha existente.')
 		seen.add(key)
-		parsed.push({ categoryId: item.categoryId, name: item.name.trim(), quantity: item.quantity })
+		parsed.push({
+			categoryId: item.categoryId,
+			name: item.name.trim(),
+			quantity: item.quantity,
+		})
 	}
 	const promotionId = body.promotionId ?? null
 	if (promotionId !== null && !uuid(promotionId)) return invalid('Selecione um pacote válido.')
@@ -41,11 +66,26 @@ export function parseRental(value: unknown): RentalInput {
 	if (!Array.isArray(payments)) return invalid('Informe as parcelas da locação.')
 	const installments: Installment[] = []
 	for (const row of payments) {
-		if (!row || !date(row.dueDate) || !Number.isSafeInteger(row.amountCents) || row.amountCents <= 0
-			|| (row.paidOn != null && !date(row.paidOn))) return invalid('Informe vencimento, valor e data de pagamento válidos para cada parcela.')
-		installments.push({ dueDate: row.dueDate, amountCents: row.amountCents, paidOn: row.paidOn ?? null })
+		if (!row || !date(row.dueDate) || !Number.isSafeInteger(row.amountCents)) {
+			return invalid('Informe vencimento, valor e data de pagamento válidos para cada parcela.')
+		}
+		if (row.amountCents <= 0 || (row.paidOn != null && !date(row.paidOn))) {
+			return invalid('Informe vencimento, valor e data de pagamento válidos para cada parcela.')
+		}
+		installments.push({
+			dueDate: row.dueDate,
+			amountCents: row.amountCents,
+			paidOn: row.paidOn ?? null,
+		})
 	}
-	return { customerId, pickupDate, returnDate, items: parsed, promotionId, installments }
+	return {
+		customerId,
+		pickupDate,
+		returnDate,
+		items: parsed,
+		promotionId,
+		installments,
+	}
 }
 
 export class RentalService {
@@ -62,7 +102,11 @@ export class RentalService {
 			ORDER BY c.name, e.name
 		`) as Array<Record<string, unknown>>
 		const promotions = await TypeORMDataSource.query('SELECT id, name FROM promotions ORDER BY name')
-		return { customers, equipments, promotions }
+		return {
+			customers,
+			equipments,
+			promotions,
+		}
 	}
 
 	async list() {
@@ -84,30 +128,69 @@ export class RentalService {
 
 	async register(value: unknown, userId: string) {
 		const input = parseRental(value)
-		return TypeORMDataSource.transaction(async manager => {
+		return TypeORMDataSource.transaction(async (manager) => {
 			const { units, summary } = await quoteRental(manager, input, true)
 			const expected = (value as Record<string, unknown>).expectedTotalCents
-			if (expected !== undefined && expected !== summary.totalCents) return invalid('O valor mudou. Volte e confira um novo resumo.')
-			const userRows = await manager.query('SELECT employee_id FROM users WHERE id = $1 AND active = true', [userId]) as Array<{employee_id:string|null}>
+			if (expected !== undefined && expected !== summary.totalCents) {
+				return invalid('O valor mudou. Volte e confira um novo resumo.')
+			}
+			const userRows = await manager.query(
+				'SELECT employee_id FROM users WHERE id = $1 AND active = true',
+				[userId],
+			) as Array<{ employee_id: string | null }>
 			if (!userRows.length) return invalid('Funcionário responsável não encontrado ou inativo.')
 			const rentalId = randomUUID()
 			await manager.query(
-				`INSERT INTO rentals (id, customer_id, employee_id, created_by_user_id, pickup_date, expected_return_date, status, created_at, promotion_id, total_cents)
+				`INSERT INTO rentals (
+					id, customer_id, employee_id, created_by_user_id, pickup_date,
+					expected_return_date, status, created_at, promotion_id, total_cents
+				)
 				 VALUES ($1,$2,$3,$4,$5,$6,'pendente',$7,$8,$9)`,
-				[rentalId, input.customerId, userRows[0].employee_id, userId, input.pickupDate, input.returnDate, new Date(), input.promotionId, summary.totalCents],
+				[
+					rentalId,
+					input.customerId,
+					userRows[0].employee_id,
+					userId,
+					input.pickupDate,
+					input.returnDate,
+					new Date(),
+					input.promotionId,
+					summary.totalCents,
+				],
 			)
 			for (const equipment of units) {
-				await manager.query('INSERT INTO rental_items (id,rental_id,equipment_id) VALUES ($1,$2,$3)', [randomUUID(), rentalId, equipment.id])
-				await manager.query("UPDATE equipments SET status = 'locado' WHERE id = $1", [equipment.id])
+				await manager.query(
+					'INSERT INTO rental_items (id,rental_id,equipment_id) VALUES ($1,$2,$3)',
+					[randomUUID(), rentalId, equipment.id],
+				)
+				await manager.query('UPDATE equipments SET status = \'locado\' WHERE id = $1', [equipment.id])
 			}
 			for (const [index, installment] of summary.installments.entries()) {
-				await manager.query(`INSERT INTO rental_receivables (rental_id, installment, due_date, amount_cents, paid_on)
-					VALUES ($1,$2,$3,$4,$5)`, [rentalId, index + 1, installment.dueDate, installment.amountCents, installment.paidOn])
+				await manager.query(
+					`INSERT INTO rental_receivables (
+						rental_id, installment, due_date, amount_cents, paid_on
+					) VALUES ($1,$2,$3,$4,$5)`,
+					[
+						rentalId,
+						index + 1,
+						installment.dueDate,
+						installment.amountCents,
+						installment.paidOn,
+					],
+				)
 			}
 			if (input.promotionId) {
-				await manager.query('UPDATE promotions SET rental_count = rental_count + 1 WHERE id = $1', [input.promotionId])
+				await manager.query(
+					'UPDATE promotions SET rental_count = rental_count + 1 WHERE id = $1',
+					[input.promotionId],
+				)
 			}
-			return { id: rentalId, status: 'pendente', message: 'Locação registrada com sucesso.', equipmentCount: units.length }
+			return {
+				id: rentalId,
+				status: 'pendente',
+				message: 'Locação registrada com sucesso.',
+				equipmentCount: units.length,
+			}
 		})
 	}
 
@@ -136,14 +219,19 @@ export class RentalService {
 			FROM rental_items ri JOIN equipments e ON e.id = ri.equipment_id
 			JOIN categories c ON c.id = e.category_id WHERE ri.rental_id = $1 ORDER BY e.code
 		`, [id]) as Array<Record<string, unknown>>
-		return { rental: rentals[0], items }
+		return {
+			rental: rentals[0],
+			items,
+		}
 	}
 
 	async previewReturn(id: string, value: unknown) {
 		if (!uuid(id)) return invalid('Identificador de locação inválido.')
 		const body = (value ?? {}) as Record<string, unknown>
 		if (!date(body.actualReturnDate)) return invalid('Informe uma data real de devolução válida.')
-		if (!Array.isArray(body.items) || !body.items.length) return invalid('A vistoria dos equipamentos é obrigatória.')
+		if (!Array.isArray(body.items) || !body.items.length) {
+			return invalid('A vistoria dos equipamentos é obrigatória.')
+		}
 		const detail = await this.returnDetails(id)
 		if (detail.rental.status !== 'pendente') throw new AppError('CONFLICT', 'Esta locação já foi devolvida.')
 		if (String(body.actualReturnDate) < String(detail.rental.pickupDate).slice(0, 10)) {
@@ -178,31 +266,63 @@ export class RentalService {
 		if (!uuid(id)) return invalid('Identificador de locação inválido.')
 		const body = (value ?? {}) as Record<string, unknown>
 		if (!date(body.actualReturnDate)) return invalid('Informe uma data real de devolução válida.')
-		if (!Array.isArray(body.items) || !body.items.length) return invalid('A vistoria dos equipamentos é obrigatória.')
+		if (!Array.isArray(body.items) || !body.items.length) {
+			return invalid('A vistoria dos equipamentos é obrigatória.')
+		}
 		const seen = new Set<string>()
 		const items = body.items as Array<Record<string, unknown>>
 		for (const item of items) {
-			if (!item || !uuid(item.equipmentId) || !['bom','danificado'].includes(String(item.condition))) return invalid('Avalie o estado de conservação de todos os equipamentos.')
+			if (!item || !uuid(item.equipmentId) || !['bom', 'danificado'].includes(String(item.condition))) {
+				return invalid('Avalie o estado de conservação de todos os equipamentos.')
+			}
 			if (seen.has(String(item.equipmentId))) return invalid('Equipamento repetido na vistoria.')
 			seen.add(String(item.equipmentId))
 		}
-		return TypeORMDataSource.transaction(async manager => {
-			const rentals = await manager.query("SELECT id,status,pickup_date::text AS pickup_date FROM rentals WHERE id = $1 FOR UPDATE", [id]) as Array<{id:string;status:string;pickup_date:string}>
+		return TypeORMDataSource.transaction(async (manager) => {
+			const rentals = await manager.query(
+				'SELECT id,status,pickup_date::text AS pickup_date FROM rentals WHERE id = $1 FOR UPDATE',
+				[id],
+			) as Array<{
+				id: string
+				status: string
+				pickup_date: string
+			}>
 			if (!rentals.length) throw new AppError('NOT_FOUND', 'Locação não encontrada.')
 			if (rentals[0].status !== 'pendente') throw new AppError('CONFLICT', 'Esta locação já foi devolvida.')
-			if (String(body.actualReturnDate) < String(rentals[0].pickup_date).slice(0, 10)) return invalid('A data real da devolução não pode ser anterior à retirada.')
-			const registered = await manager.query('SELECT equipment_id FROM rental_items WHERE rental_id = $1 ORDER BY equipment_id', [id]) as Array<{equipment_id:string}>
+			if (String(body.actualReturnDate) < String(rentals[0].pickup_date).slice(0, 10)) {
+				return invalid('A data real da devolução não pode ser anterior à retirada.')
+			}
+			const registered = await manager.query(
+				'SELECT equipment_id FROM rental_items WHERE rental_id = $1 ORDER BY equipment_id',
+				[id],
+			) as Array<{ equipment_id: string }>
 			const registeredIds = registered.map(item => item.equipment_id).sort()
 			const receivedIds = [...seen].sort()
-			if (registeredIds.length !== receivedIds.length || registeredIds.some((item,index) => item !== receivedIds[index])) {
+			if (registeredIds.length !== receivedIds.length) {
+				return invalid('A vistoria deve incluir todos os equipamentos desta locação.')
+			}
+			if (registeredIds.some((item, index) => item !== receivedIds[index])) {
 				return invalid('A vistoria deve incluir todos os equipamentos desta locação.')
 			}
 			for (const item of items) {
-				await manager.query('UPDATE rental_items SET condition_on_return = $1 WHERE rental_id = $2 AND equipment_id = $3', [item.condition, id, item.equipmentId])
-				await manager.query('UPDATE equipments SET status = $1 WHERE id = $2', [item.condition === 'danificado' ? 'manutencao' : 'disponivel', item.equipmentId])
+				await manager.query(
+					'UPDATE rental_items SET condition_on_return = $1 WHERE rental_id = $2 AND equipment_id = $3',
+					[item.condition, id, item.equipmentId],
+				)
+				await manager.query(
+					'UPDATE equipments SET status = $1 WHERE id = $2',
+					[item.condition === 'danificado' ? 'manutencao' : 'disponivel', item.equipmentId],
+				)
 			}
-			await manager.query("UPDATE rentals SET status = 'concluida', actual_return_date = $1 WHERE id = $2", [body.actualReturnDate, id])
-			return { id, status: 'concluida', message: 'Devolução registrada e vistoria concluída com sucesso.' }
+			await manager.query(
+				'UPDATE rentals SET status = \'concluida\', actual_return_date = $1 WHERE id = $2',
+				[body.actualReturnDate, id],
+			)
+			return {
+				id,
+				status: 'concluida',
+				message: 'Devolução registrada e vistoria concluída com sucesso.',
+			}
 		})
 	}
 }

@@ -87,6 +87,16 @@ describe('RoleController', () => {
 				keyName: 'Gerenciar fornecedores',
 				bit: '128',
 			},
+			{
+				key: 'RegisterRentals',
+				keyName: 'Registrar locações',
+				bit: '256',
+			},
+			{
+				key: 'RegisterReturns',
+				keyName: 'Registrar devoluções e vistorias',
+				bit: '512',
+			},
 		])
 	})
 
