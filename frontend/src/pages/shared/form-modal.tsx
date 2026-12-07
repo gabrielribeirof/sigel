@@ -4,17 +4,26 @@ type FormModalProps = {
   title: string
   serverError: string
   isSubmitting: boolean
+  noValidate?: boolean
   onClose: () => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   children: ReactNode
 }
 
-export function FormModal({ title, serverError, isSubmitting, onClose, onSubmit, children }: FormModalProps) {
+export function FormModal({
+  title,
+  serverError,
+  isSubmitting,
+  noValidate = true,
+  onClose,
+  onSubmit,
+  children,
+}: FormModalProps) {
   return (
     <div className="fixed inset-0 z-10 flex items-center justify-center bg-slate-950/50 p-4">
       <form
         className="max-h-[90vh] w-full max-w-xl space-y-4 overflow-auto rounded-2xl bg-white p-6 shadow-2xl"
-        noValidate
+        noValidate={noValidate}
         onSubmit={onSubmit}
       >
         <div className="flex items-center justify-between">

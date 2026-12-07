@@ -155,7 +155,7 @@ export function EntityList({
                         {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                       </th>
                     ))}
-                    <th className="px-4 py-3" />
+                    <th className="sticky right-0 z-10 min-w-36 border-l border-slate-100 bg-white px-4 py-3" />
                   </tr>
                 ))}
               </thead>
@@ -170,33 +170,35 @@ export function EntityList({
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
                         </td>
                       ))}
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <Tooltip
-                          align="end"
-                          content={!canEdit ? noPermissionMessage : protectedRow ? protectedMessage : undefined}
-                        >
-                          <button
-                            className="mr-3 text-violet-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
-                            disabled={protectedRow || !canEdit}
-                            onClick={() => onEdit(row.original)}
-                            type="button"
+                      <td className="sticky right-0 z-10 min-w-36 whitespace-nowrap border-l border-slate-100 bg-white px-4 py-3 text-right">
+                        <div className="flex justify-end gap-3">
+                          <Tooltip
+                            align="end"
+                            content={!canEdit ? noPermissionMessage : protectedRow ? protectedMessage : undefined}
                           >
-                            Editar
-                          </button>
-                        </Tooltip>
-                        <Tooltip
-                          align="end"
-                          content={!canDelete ? noPermissionMessage : protectedRow ? protectedMessage : undefined}
-                        >
-                          <button
-                            className="text-rose-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
-                            disabled={protectedRow || !canDelete || deletingId === id}
-                            onClick={() => onDelete(row.original)}
-                            type="button"
+                            <button
+                              className="text-violet-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                              disabled={protectedRow || !canEdit}
+                              onClick={() => onEdit(row.original)}
+                              type="button"
+                            >
+                              Editar
+                            </button>
+                          </Tooltip>
+                          <Tooltip
+                            align="end"
+                            content={!canDelete ? noPermissionMessage : protectedRow ? protectedMessage : undefined}
                           >
-                            {deletingId === id ? 'Excluindo...' : 'Excluir'}
-                          </button>
-                        </Tooltip>
+                            <button
+                              className="text-rose-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                              disabled={protectedRow || !canDelete || deletingId === id}
+                              onClick={() => onDelete(row.original)}
+                              type="button"
+                            >
+                              {deletingId === id ? 'Excluindo...' : 'Excluir'}
+                            </button>
+                          </Tooltip>
+                        </div>
                       </td>
                     </tr>
                   )
