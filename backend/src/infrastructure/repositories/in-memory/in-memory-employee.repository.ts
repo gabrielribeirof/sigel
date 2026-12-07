@@ -18,6 +18,12 @@ export class InMemoryEmployeeRepository implements EmployeeRepository {
 		return [...this.items.values()].find(item => item.registration === registration) ?? null
 	}
 
+	public async hasActiveEmployeeForUser(userId: string): Promise<boolean> {
+		return [...this.items.values()].some(
+			item => item.userId?.value === userId && item.terminationDate === null,
+		)
+	}
+
 	public async findAll(): Promise<Employee[]> {
 		return [...this.items.values()]
 	}

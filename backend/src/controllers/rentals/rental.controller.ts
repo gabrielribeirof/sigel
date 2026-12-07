@@ -76,7 +76,7 @@ export class RentalController {
 		await this.authorizer.authorize(req.userId, Permission.RegisterReturns)
 		return {
 			statusCode: StatusCode.Ok,
-			body: await this.service.completeReturn(req.params.id, req.body),
+			body: await this.service.completeReturn(req.params.id, req.body, req.userId!),
 		}
 	}
 }

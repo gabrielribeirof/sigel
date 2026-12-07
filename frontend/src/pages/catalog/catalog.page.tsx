@@ -14,11 +14,20 @@ import {
   parseCurrencyInput,
 } from '../../shared/formatters'
 import { usePermissions } from '../../shared/auth/use-permissions'
+import { useAuth } from '../../shared/auth/use-auth'
 import { EntityList, type EntityColumn, type EntityRow } from '../shared/entity-list'
 import { FormModal } from '../shared/form-modal'
+import { Tooltip } from '../shared/tooltip'
 
 type CatalogKind = 'categories' | 'equipments' | 'promotions'
 type CatalogRecord = Record<string, unknown> & { id: string }
+type EquipmentUnit = {
+  id: string
+  equipmentId: string
+  unitNumber: number
+  code: string
+  status: string
+}
 type CatalogFormValues = Record<string, unknown>
 type CatalogField = {
   key: string
@@ -39,17 +48,10 @@ const definitions: Record<CatalogKind, { title: string; fields: CatalogField[] }
   equipments: {
     title: 'Equipamentos',
     fields: [
-      { key: 'code', label: 'Código único', required: true },
+      { key: 'code', label: 'Código do modelo', required: true },
       { key: 'name', label: 'Nome', required: true },
       { key: 'categoryId', label: 'Categoria', kind: 'select', required: true },
       { key: 'dailyRate', label: 'Valor da diária (R$)', kind: 'number', required: true },
-      {
-        key: 'status',
-        label: 'Situação',
-        kind: 'select',
-        options: ['disponivel', 'locado', 'manutencao', 'baixado'],
-        required: true,
-      },
       { key: 'storageInstructions', label: 'Armazenamento e manuseio', kind: 'textarea' },
     ],
   },
@@ -76,11 +78,14 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const config = definitions[kind]
   const queryClient = useQueryClient()
   const { can } = usePermissions()
+  const { user } = useAuth()
   const canManage = can(catalogPermissions[kind])
   const [editing, setEditing] = useState<CatalogRecord | null>(null)
   const [form, setForm] = useState<CatalogFormValues | null>(null)
   const [formError, setFormError] = useState('')
   const [deleteError, setDeleteError] = useState('')
+  const [unitManagerId, setUnitManagerId] = useState('')
+  const [unitError, setUnitError] = useState('')
 
   const records = useQuery({
     queryKey: [kind],
@@ -89,10 +94,32 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
   const categories = useQuery({
     queryKey: ['categories'],
     queryFn: () => api.get<CatalogRecord[]>('/categories'),
+    enabled: kind === 'equipments' && canManage,
   })
   const equipments = useQuery({
     queryKey: ['equipments'],
     queryFn: () => api.get<CatalogRecord[]>('/equipments'),
+    enabled: kind === 'promotions' && canManage,
+  })
+  const equipmentUnits = useQuery({
+    queryKey: ['equipment-units', unitManagerId],
+    queryFn: () => api.get<EquipmentUnit[]>(`/equipments/${unitManagerId}/units`),
+    enabled: kind === 'equipments' && Boolean(unitManagerId),
+  })
+  const writeOff = useMutation({
+    mutationFn: ({ unitId, equipmentId }: { unitId: string; equipmentId: string }) =>
+      api.patch(`/equipments/${equipmentId}/units/${unitId}/write-off`, {}),
+    onSuccess: async () => {
+      setUnitError('')
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['equipment-units', unitManagerId] }),
+        queryClient.invalidateQueries({ queryKey: ['equipments'] }),
+        queryClient.invalidateQueries({ queryKey: ['report', 'stock-position'] }),
+        queryClient.invalidateQueries({ queryKey: ['report', 'equipment-history'] }),
+        queryClient.invalidateQueries({ queryKey: ['stock-entries'] }),
+      ])
+    },
+    onError: error => setUnitError(error instanceof Error ? error.message : 'Não foi possível baixar a unidade.'),
   })
 
   const save = useMutation({
@@ -128,7 +155,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
     setEditing(row ?? null)
     const initialForm: CatalogFormValues = row
       ? { ...row, equipmentIds: Array.isArray(row.equipmentIds) ? row.equipmentIds : [] }
-      : { status: 'disponivel', equipmentIds: [] }
+      : { equipmentIds: [] }
     if (kind === 'promotions' && row) {
       initialForm.discountPercent = formatPercentageInputValue(row.discountPercent)
     }
@@ -159,11 +186,43 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
         const value = row[field.key]
         if (field.key === 'dailyRate') return formatCurrencyBRL(String(value ?? ''))
         if (field.key === 'discountPercent') return formatPercentage(String(value ?? ''))
-        if (field.key === 'status') return formatEquipmentStatus(String(value ?? ''))
         if (field.kind === 'date') return formatDate(value)
         return String(value ?? '')
       },
     }))
+  const inventoryColumns: EntityColumn[] = kind === 'equipments'
+    ? [
+        ['availableQuantity', 'Disponível'],
+        ['rentedQuantity', 'Locado'],
+        ['maintenanceQuantity', 'Aguardando manutenção'],
+        ['inServiceQuantity', 'Em manutenção externa'],
+        ['writtenOffQuantity', 'Baixado'],
+      ].map(([id, header]) => ({
+        id,
+        header,
+        accessor: row => row[id],
+        cell: row => String(row[id] ?? 0),
+      }))
+    : []
+  if (kind === 'equipments') {
+    inventoryColumns.unshift({
+      id: 'units',
+      header: 'Unidades',
+      accessor: row => String(row.totalUnits ?? 0),
+      cell: row => (
+        <button
+          className="text-violet-700 hover:underline"
+          onClick={() => {
+            setUnitManagerId(String(row.id))
+            setUnitError('')
+          }}
+          type="button"
+        >
+          Gerenciar ({String(row.totalUnits ?? 0)})
+        </button>
+      ),
+    })
+  }
   const rows: EntityRow[] = (records.data ?? []).map(record => {
     const row: EntityRow = { id: record.id }
     config.fields
@@ -176,6 +235,24 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
             : record[field.key]
         row[field.key] = value == null ? '' : String(value)
       })
+    if (kind === 'equipments') {
+      for (const key of [
+        'availableQuantity',
+        'rentedQuantity',
+        'maintenanceQuantity',
+        'inServiceQuantity',
+        'writtenOffQuantity',
+      ]) {
+        row[key] = String(record[key] ?? 0)
+      }
+      row.totalUnits = String([
+        record.availableQuantity,
+        record.rentedQuantity,
+        record.maintenanceQuantity,
+        record.inServiceQuantity,
+        record.writtenOffQuantity,
+      ].reduce<number>((sum, value) => sum + Number(value ?? 0), 0))
+    }
     return row
   })
 
@@ -185,7 +262,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
         canCreate={canManage}
         canDelete={canManage}
         canEdit={canManage}
-        columns={columns}
+        columns={[...columns, ...inventoryColumns]}
         createLabel="Novo cadastro"
         deleteError={deleteError}
         deletingId={remove.isPending ? remove.variables : undefined}
@@ -310,7 +387,92 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
               )}
             </label>
           ))}
+          {kind === 'equipments' && editing && (
+            <button
+              className="button-secondary"
+              onClick={() => {
+                setForm(null)
+                setUnitManagerId(editing.id)
+                setUnitError('')
+              }}
+              type="button"
+            >
+              Gerenciar unidades e baixas
+            </button>
+          )}
         </FormModal>
+      )}
+      {kind === 'equipments' && unitManagerId && (
+        <section className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
+            <div>
+              <h2 className="font-semibold text-slate-900">
+                Unidades de {String(records.data?.find(record => record.id === unitManagerId)?.name ?? 'equipamento')}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Os códigos das unidades são gerados automaticamente e seus estados são controlados pelos fluxos.
+              </p>
+            </div>
+            <button className="button-secondary" onClick={() => setUnitManagerId('')} type="button">
+              Fechar
+            </button>
+          </div>
+          {unitError && <p className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">{unitError}</p>}
+          {equipmentUnits.isLoading ? (
+            <p className="p-5 text-slate-500">Carregando unidades...</p>
+          ) : equipmentUnits.isError ? (
+            <p className="p-5 text-rose-600">Não foi possível carregar as unidades.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Código da unidade</th>
+                    <th className="px-4 py-3">Situação</th>
+                    <th className="px-4 py-3 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(equipmentUnits.data ?? []).map(unit => {
+                    const canWriteOff = ['novo', 'disponivel', 'manutencao'].includes(unit.status)
+                    const tooltip = !user?.hasActiveEmployee
+                      ? 'A baixa exige um usuário vinculado a um funcionário ativo.'
+                      : !canWriteOff
+                        ? 'Somente unidades disponíveis ou aguardando manutenção podem ser baixadas.'
+                        : undefined
+                    return (
+                      <tr className="border-t border-slate-100" key={unit.id}>
+                        <td className="px-4 py-3 font-mono">{unit.code}</td>
+                        <td className="px-4 py-3">{formatEquipmentStatus(unit.status)}</td>
+                        <td className="px-4 py-3 text-right">
+                          <Tooltip align="end" content={tooltip}>
+                            <button
+                              className="text-rose-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                              disabled={!canWriteOff || !user?.hasActiveEmployee || writeOff.isPending}
+                              onClick={() => {
+                                if (window.confirm(`Dar baixa permanente na unidade ${unit.code}?`)) {
+                                  writeOff.mutate({ unitId: unit.id, equipmentId: unitManagerId })
+                                }
+                              }}
+                              type="button"
+                            >
+                              {writeOff.isPending && writeOff.variables?.unitId === unit.id
+                                ? 'Baixando...'
+                                : 'Dar baixa'}
+                            </button>
+                          </Tooltip>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                  {!equipmentUnits.data?.length && (
+                    <tr><td className="px-4 py-5 text-slate-500" colSpan={3}>Nenhuma unidade cadastrada.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
     </>
   )

@@ -9,6 +9,8 @@ import {
 	MAX_PURCHASE_AMOUNT_CENTS,
 	type PurchaseInstallment,
 } from '../../services/financial.service.js'
+import { requireActiveEmployee } from '../../services/employee-actor.js'
+import { AppError } from '../../shared/errors/app.error.js'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const ACQUISITION_REQUEST_ACCESS = PermissionRequirement.any(
@@ -17,6 +19,10 @@ const ACQUISITION_REQUEST_ACCESS = PermissionRequirement.any(
 )
 
 type RecordData = Record<string, unknown>
+type RequestAllocation = {
+	requestItemId: string
+	quantity: number
+}
 
 function isRecord(value: unknown): value is RecordData {
 	return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -41,11 +47,13 @@ export class OperationsController {
 		http.register('GET', '/acquisition-requests', request => this.listRequests(request))
 		http.register('POST', '/acquisition-requests', request => this.createRequest(request))
 		http.register('PATCH', '/acquisition-requests/:id/evaluate', request => this.evaluateRequest(request))
+		http.register('GET', '/acquisition-requests/approved-items', request => this.approvedRequestItems(request))
 		http.register('GET', '/stock-entries', request => this.listEntries(request))
 		http.register('POST', '/stock-entries', request => this.createEntry(request))
 		http.register('GET', '/reports/financial-monthly', request => this.financialReport(request))
 		http.register('GET', '/reports/stock-position', request => this.stockReport(request))
 		http.register('GET', '/reports/promotions-performance', request => this.promotionReport(request))
+		http.register('GET', '/reports/equipment-history', request => this.equipmentHistoryReport(request))
 	}
 
 	private bad(message: string): Response {
@@ -62,9 +70,13 @@ export class OperationsController {
 			`SELECT r.*,
 				COALESCE(
 					json_agg(json_build_object(
+					'requestItemId', i.id,
 						'equipmentId', i.equipment_id,
+					'equipmentCode', e.code,
 						'equipmentName', e.name,
-						'quantity', i.quantity
+					'quantity', i.quantity,
+					'fulfilledQuantity', i.fulfilled_quantity,
+					'remainingQuantity', i.quantity - i.fulfilled_quantity
 					)) FILTER (WHERE i.id IS NOT NULL),
 					'[]'
 				) AS items
@@ -75,6 +87,32 @@ export class OperationsController {
 			GROUP BY r.id
 			ORDER BY r.requested_at DESC`,
 			[status],
+		)
+		return {
+			statusCode: 200,
+			body: rows,
+		}
+	}
+
+	public async approvedRequestItems(request: Request): Promise<Response> {
+		await this.authorizer.authorize(request.userId, Permission.ManageStockEntries)
+		const equipmentId = request.query.equipmentId
+		if (!equipmentId || !UUID_PATTERN.test(equipmentId)) {
+			return this.bad('Selecione um equipamento válido.')
+		}
+		const rows = await TypeORMDataSource.query(
+			`SELECT i.id AS "requestItemId", r.id AS "requestId",
+				r.requested_at::text AS "requestedAt", e.code AS "equipmentCode",
+				e.name AS "equipmentName", i.quantity,
+				i.fulfilled_quantity AS "fulfilledQuantity",
+				(i.quantity - i.fulfilled_quantity)::int AS "remainingQuantity"
+			FROM acquisition_request_items i
+			JOIN acquisition_requests r ON r.id = i.request_id
+			JOIN equipments e ON e.id = i.equipment_id
+			WHERE r.status = 'aprovada' AND i.equipment_id = $1
+				AND i.fulfilled_quantity < i.quantity
+			ORDER BY r.requested_at, i.id`,
+			[equipmentId],
 		)
 		return {
 			statusCode: 200,
@@ -115,9 +153,17 @@ export class OperationsController {
 		const id = randomUUID()
 		try {
 			await TypeORMDataSource.transaction(async (manager) => {
+				const employeeId = await requireActiveEmployee(manager, request.userId!)
 				await manager.query(
-					'INSERT INTO acquisition_requests (id, requester_id, justification) VALUES ($1, $2, $3)',
-					[id, request.userId, typeof body.justification === 'string' ? body.justification : null],
+					`INSERT INTO acquisition_requests
+						(id, requester_id, requester_employee_id, justification)
+					VALUES ($1, $2, $3, $4)`,
+					[
+						id,
+						request.userId,
+						employeeId,
+						typeof body.justification === 'string' ? body.justification : null,
+					],
 				)
 				for (const item of parsedItems) {
 					const equipment = await manager.query(
@@ -142,6 +188,12 @@ export class OperationsController {
 			}
 		}
 		catch (error) {
+			if (error instanceof AppError) {
+				return {
+					statusCode: error.statusCode,
+					body: { message: error.message },
+				}
+			}
 			return this.bad(error instanceof Error ? error.message : 'Não foi possível registrar a solicitação.')
 		}
 	}
@@ -156,24 +208,38 @@ export class OperationsController {
 		if (body.note !== undefined && typeof body.note !== 'string') {
 			return this.bad('A observação da avaliação deve ser um texto.')
 		}
-		const result = await TypeORMDataSource.query(
-			`UPDATE acquisition_requests
-			SET status = $1, evaluated_by = $2, evaluated_at = now(), evaluation_note = $3
-			WHERE id = $4 AND status = 'pendente'
-			RETURNING id, status`,
-			[body.status, request.userId, body.note || null, request.params.id],
-		)
-		if (result.length) {
+		const result = await TypeORMDataSource.transaction(async (manager) => {
+			const employeeId = await requireActiveEmployee(manager, request.userId!)
+			const rows = await manager.query(
+				`UPDATE acquisition_requests
+				SET status = $1, evaluated_by = $2, evaluated_by_employee_id = $3,
+					evaluated_at = now(), evaluation_note = $4
+				WHERE id = $5 AND status = 'pendente'
+				RETURNING id, status`,
+				[body.status, request.userId, employeeId, body.note || null, request.params.id],
+			)
+			if (rows.length) {
+				return {
+					rows,
+					exists: true,
+				}
+			}
+			const existing = await manager.query(
+				'SELECT id FROM acquisition_requests WHERE id = $1',
+				[request.params.id],
+			) as Array<{ id: string }>
+			return {
+				rows: [],
+				exists: existing.length > 0,
+			}
+		})
+		if (result.rows.length) {
 			return {
 				statusCode: 200,
-				body: result[0],
+				body: result.rows[0],
 			}
 		}
-		const existing = await TypeORMDataSource.query(
-			'SELECT id FROM acquisition_requests WHERE id = $1',
-			[request.params.id],
-		)
-		return existing.length
+		return result.exists
 			? {
 				statusCode: 409,
 				body: { message: 'A solicitação já foi avaliada.' },
@@ -188,9 +254,15 @@ export class OperationsController {
 		await this.authorizer.authorize(request.userId, Permission.ManageStockEntries)
 		const type = request.query.type || null
 		const rows = await TypeORMDataSource.query(
-			`SELECT s.*, e.code, e.name AS equipment_name
+			`SELECT s.*, e.code, e.name AS equipment_name, units.unit_codes
 			FROM stock_entries s
 			JOIN equipments e ON e.id = s.equipment_id
+			LEFT JOIN LATERAL (
+				SELECT string_agg(unit.code, ', ' ORDER BY unit.unit_number) AS unit_codes
+				FROM stock_entry_units entry_unit
+				JOIN equipment_units unit ON unit.id = entry_unit.equipment_unit_id
+				WHERE entry_unit.stock_entry_id = s.id
+			) units ON true
 			WHERE ($1::varchar IS NULL OR s.entry_type = $1)
 			ORDER BY s.registered_at DESC`,
 			[type],
@@ -215,16 +287,47 @@ export class OperationsController {
 		const quantity = Number(body.quantity ?? 1)
 		if (
 			!UUID_PATTERN.test(equipmentId)
-			|| (entryType !== 'compra' && entryType !== 'retorno_manutencao')
+			|| !['compra', 'envio_manutencao', 'retorno_manutencao'].includes(String(entryType))
 			|| !Number.isSafeInteger(quantity)
 			|| quantity < 1
 		) {
 			return this.bad('Dados da entrada inválidos.')
 		}
-		if (entryType === 'compra' && (typeof body.supplierName !== 'string' || !body.supplierName.trim())) {
-			return this.bad('Informe o fornecedor da compra.')
+		const supplierId = typeof body.supplierId === 'string' ? body.supplierId : ''
+		if (
+			(entryType === 'compra' || entryType === 'retorno_manutencao')
+			&& !UUID_PATTERN.test(supplierId)
+		) {
+			return this.bad(entryType === 'retorno_manutencao'
+				? 'Selecione o fornecedor do serviço cadastrado.'
+				: 'Selecione um fornecedor cadastrado.')
+		}
+		if (supplierId && !UUID_PATTERN.test(supplierId)) {
+			return this.bad('Selecione um fornecedor cadastrado.')
+		}
+		const note = body.note === undefined || body.note === null ? null : body.note
+		if (note !== null && (typeof note !== 'string' || note.length > 500)) {
+			return this.bad('A observação deve ter no máximo 500 caracteres.')
+		}
+		const warrantyExpiresOn = body.warrantyExpiresOn === '' || body.warrantyExpiresOn == null
+			? null
+			: body.warrantyExpiresOn
+		if (
+			entryType === 'compra'
+			&& warrantyExpiresOn !== null
+			&& (typeof warrantyExpiresOn !== 'string' || !isDate(warrantyExpiresOn))
+		) {
+			return this.bad('Informe uma data final de garantia válida.')
+		}
+		if (
+			entryType === 'retorno_manutencao'
+			&& body.returnCondition !== 'bom'
+			&& body.returnCondition !== 'danificado'
+		) {
+			return this.bad('Informe a condição do equipamento no retorno da manutenção.')
 		}
 		const installments: PurchaseInstallment[] = []
+		const allocations: RequestAllocation[] = []
 		if (entryType === 'compra') {
 			if (body.paymentMode !== 'avista' && body.paymentMode !== 'parcelado') {
 				return this.bad('Informe a forma de pagamento da compra.')
@@ -251,36 +354,170 @@ export class OperationsController {
 					amountCents: Number(installment.amountCents),
 				})
 			}
+			if (!Array.isArray(body.requestAllocations) || body.requestAllocations.length === 0) {
+				return this.bad('Vincule ao menos um item de solicitação aprovada.')
+			}
+			for (const allocation of body.requestAllocations) {
+				if (
+					!isRecord(allocation)
+					|| typeof allocation.requestItemId !== 'string'
+					|| !UUID_PATTERN.test(allocation.requestItemId)
+					|| !Number.isSafeInteger(allocation.quantity)
+					|| Number(allocation.quantity) <= 0
+				) {
+					return this.bad('Itens e quantidades de solicitações inválidos.')
+				}
+				allocations.push({
+					requestItemId: allocation.requestItemId,
+					quantity: Number(allocation.quantity),
+				})
+			}
+			const hasDuplicateAllocation
+				= new Set(allocations.map(allocation => allocation.requestItemId)).size !== allocations.length
+			const allocatedQuantity = allocations.reduce((sum, allocation) => sum + allocation.quantity, 0)
+			if (hasDuplicateAllocation || allocatedQuantity > quantity) {
+				return this.bad(
+					'As solicitações vinculadas devem ser únicas e não podem exceder a quantidade recebida.',
+				)
+			}
 		}
 		try {
 			const id = randomUUID()
 			await TypeORMDataSource.transaction(async (manager) => {
+				const employeeId = await requireActiveEmployee(manager, request.userId!)
 				const equipment = await manager.query(
-					'SELECT id, name, status FROM equipments WHERE id = $1 FOR UPDATE',
+					`SELECT id, code, name
+					FROM equipments WHERE id = $1 FOR UPDATE`,
 					[equipmentId],
 				)
 				if (!equipment.length) throw new Error('Equipamento não encontrado.')
-				if (entryType === 'retorno_manutencao' && equipment[0].status !== 'manutencao') {
-					throw new Error('O equipamento não está em manutenção.')
+				const suppliers = supplierId
+					? await manager.query('SELECT id, name FROM suppliers WHERE id = $1', [supplierId])
+					: []
+				if (supplierId && !suppliers.length) throw new Error('Fornecedor não encontrado.')
+				for (const allocation of allocations) {
+					const requestItem = await manager.query(
+						`SELECT i.id, i.equipment_id, i.quantity, i.fulfilled_quantity, r.status
+						FROM acquisition_request_items i
+						JOIN acquisition_requests r ON r.id = i.request_id
+						WHERE i.id = $1 FOR UPDATE OF i`,
+						[allocation.requestItemId],
+					)
+					const requestItemData = requestItem[0]
+					const exceedsRemaining = requestItemData
+						? allocation.quantity
+						> Number(requestItemData.quantity) - Number(requestItemData.fulfilled_quantity)
+						: false
+					if (
+						!requestItemData
+						|| requestItemData.status !== 'aprovada'
+						|| requestItemData.equipment_id !== equipmentId
+						|| exceedsRemaining
+					) {
+						throw new Error(
+							'A solicitação não está aprovada, não corresponde ao equipamento '
+							+ 'ou excede o saldo pendente.',
+						)
+					}
 				}
 				await manager.query(
 					`INSERT INTO stock_entries
-						(id, equipment_id, entry_type, quantity, supplier_name, reference_note, responsible_id)
-					VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+						(id, equipment_id, entry_type, quantity, supplier_name, supplier_id,
+						 warranty_expires_on, reference_note, responsible_id, responsible_employee_id)
+					VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 					[
 						id,
 						equipmentId,
 						entryType,
 						quantity,
-						typeof body.supplierName === 'string' ? body.supplierName.trim() || null : null,
-						typeof body.note === 'string' ? body.note || null : null,
+						suppliers[0]?.name ?? null,
+						supplierId || null,
+						entryType === 'compra' ? warrantyExpiresOn : null,
+						note,
 						request.userId,
+						employeeId,
 					],
 				)
-				if (entryType === 'retorno_manutencao') {
+				if (entryType === 'compra') {
+					const [lastUnit] = await manager.query(
+						`SELECT COALESCE(MAX(unit_number), 0)::int AS unit_number
+						FROM equipment_units WHERE equipment_id = $1`,
+						[equipmentId],
+					) as Array<{ unit_number: number }>
+					for (let offset = 1; offset <= quantity; offset += 1) {
+						const unitNumber = Number(lastUnit.unit_number) + offset
+						const unitId = randomUUID()
+						await manager.query(
+							`INSERT INTO equipment_units (id, equipment_id, unit_number, code, status)
+							VALUES ($1, $2, $3, $4, 'novo')`,
+							[unitId, equipmentId, unitNumber, `${equipment[0].code}-${unitNumber}`],
+						)
+						await manager.query(
+							'INSERT INTO stock_entry_units (stock_entry_id, equipment_unit_id) VALUES ($1, $2)',
+							[id, unitId],
+						)
+					}
+				}
+				else if (entryType === 'envio_manutencao') {
+					const units = await manager.query(
+						`SELECT id, status FROM equipment_units
+						WHERE equipment_id = $1 AND status IN ('manutencao', 'novo', 'disponivel')
+						ORDER BY CASE status WHEN 'manutencao' THEN 0 WHEN 'novo' THEN 1 ELSE 2 END,
+							unit_number
+						LIMIT $2 FOR UPDATE`,
+						[equipmentId, quantity],
+					) as Array<{
+						id: string
+						status: string
+					}>
+					if (units.length !== quantity) {
+						throw new Error('A quantidade disponível ou aguardando manutenção é insuficiente.')
+					}
+					for (const unit of units) {
+						await manager.query(
+							`UPDATE equipment_units SET status = 'em_manutencao_externa'
+							WHERE id = $1 AND status = $2`,
+							[unit.id, unit.status],
+						)
+						await manager.query(
+							'INSERT INTO stock_entry_units (stock_entry_id, equipment_unit_id) VALUES ($1, $2)',
+							[id, unit.id],
+						)
+					}
+				}
+				else {
+					const units = await manager.query(
+						`SELECT id FROM equipment_units
+						WHERE equipment_id = $1 AND status = 'em_manutencao_externa'
+						ORDER BY unit_number LIMIT $2 FOR UPDATE`,
+						[equipmentId, quantity],
+					) as Array<{ id: string }>
+					if (units.length !== quantity) {
+						throw new Error('A quantidade em manutenção externa é insuficiente.')
+					}
+					const status = body.returnCondition === 'danificado' ? 'manutencao' : 'disponivel'
+					for (const unit of units) {
+						await manager.query(
+							`UPDATE equipment_units SET status = $1
+							WHERE id = $2 AND status = 'em_manutencao_externa'`,
+							[status, unit.id],
+						)
+						await manager.query(
+							'INSERT INTO stock_entry_units (stock_entry_id, equipment_unit_id) VALUES ($1, $2)',
+							[id, unit.id],
+						)
+					}
+				}
+				for (const allocation of allocations) {
 					await manager.query(
-						'UPDATE equipments SET status = $1 WHERE id = $2',
-						['disponivel', equipmentId],
+						`INSERT INTO stock_entry_request_items (stock_entry_id, request_item_id, quantity)
+						VALUES ($1, $2, $3)`,
+						[id, allocation.requestItemId, allocation.quantity],
+					)
+					await manager.query(
+						`UPDATE acquisition_request_items
+						SET fulfilled_quantity = fulfilled_quantity + $1 WHERE id = $2`,
+						[allocation.quantity, allocation.requestItemId],
 					)
 				}
 				if (entryType === 'compra') {
@@ -298,6 +535,12 @@ export class OperationsController {
 			}
 		}
 		catch (error) {
+			if (error instanceof AppError) {
+				return {
+					statusCode: error.statusCode,
+					body: { message: error.message },
+				}
+			}
 			return this.bad(error instanceof Error ? error.message : 'Falha ao registrar entrada.')
 		}
 	}
@@ -343,14 +586,25 @@ export class OperationsController {
 			return this.bad('Categoria inválida.')
 		}
 		const rows = await TypeORMDataSource.query(
-			`SELECT c.name AS category, e.status, COUNT(*)::int AS quantity,
+			`SELECT c.name AS category, inventory.status,
+				COUNT(*)::int AS quantity,
 				SUM(e.daily_rate)::numeric(12, 2) AS daily_rate_total
 			FROM equipments e
 			JOIN categories c ON c.id = e.category_id
-			WHERE ($1::varchar IS NULL OR e.status = $1)
+			JOIN equipment_units unit ON unit.equipment_id = e.id
+			CROSS JOIN LATERAL (
+				SELECT CASE
+					WHEN unit.status IN ('novo', 'disponivel') THEN 'disponivel'
+					WHEN unit.status = 'locado' THEN 'locado'
+					WHEN unit.status IN ('manutencao', 'em_manutencao_externa') THEN 'manutencao'
+					ELSE 'baixado'
+				END AS status
+			) inventory
+			WHERE true
+				AND ($1::varchar IS NULL OR inventory.status = $1)
 				AND ($2::uuid IS NULL OR e.category_id = $2)
-			GROUP BY c.name, e.status
-			ORDER BY c.name, e.status`,
+			GROUP BY c.name, inventory.status
+			ORDER BY c.name, inventory.status`,
 			[status, categoryId],
 		)
 		return {
@@ -377,6 +631,69 @@ export class OperationsController {
 				AND ($2::date IS NULL OR start_date <= $2)
 			ORDER BY start_date DESC`,
 			[start || null, end || null],
+		)
+		return {
+			statusCode: 200,
+			body: rows,
+		}
+	}
+
+	public async equipmentHistoryReport(request: Request): Promise<Response> {
+		await this.authorizer.authorize(request.userId, Permission.ReadReports)
+		const equipmentId = request.query.equipmentId
+		if (!equipmentId || !UUID_PATTERN.test(equipmentId)) {
+			return this.bad('Selecione um equipamento para consultar o histórico.')
+		}
+		const equipment = await TypeORMDataSource.query(
+			'SELECT id FROM equipments WHERE id = $1',
+			[equipmentId],
+		)
+		if (!equipment.length) {
+			return {
+				statusCode: 404,
+				body: { message: 'Equipamento não encontrado.' },
+			}
+		}
+		const rows = await TypeORMDataSource.query(
+			`SELECT e.code AS "equipmentCode", e.name AS "equipmentName",
+				entry.entry_type AS "eventType", entry.registered_at::date::text AS "eventDate",
+				entry.quantity, supplier.name AS counterparty,
+				entry.warranty_expires_on::text AS "warrantyExpiresOn",
+				entry.reference_note AS observation, NULL::text AS condition,
+				NULL::text AS "returnDate",
+				units.codes AS "unitCodes"
+			FROM stock_entries entry
+			JOIN equipments e ON e.id = entry.equipment_id
+			LEFT JOIN suppliers supplier ON supplier.id = entry.supplier_id
+			LEFT JOIN LATERAL (
+				SELECT string_agg(unit.code, ', ' ORDER BY unit.unit_number) AS codes
+				FROM stock_entry_units entry_unit
+				JOIN equipment_units unit ON unit.id = entry_unit.equipment_unit_id
+				WHERE entry_unit.stock_entry_id = entry.id
+			) units ON true
+			WHERE entry.equipment_id = $1
+			UNION ALL
+			SELECT e.code AS "equipmentCode", e.name AS "equipmentName",
+				'locacao' AS "eventType", r.pickup_date::text AS "eventDate",
+				ri.quantity, customer.name AS counterparty,
+				NULL::text AS "warrantyExpiresOn", NULL::text AS observation,
+				CASE WHEN ri.returned_damaged_quantity > 0
+					THEN 'danificado: ' || ri.returned_damaged_quantity::text
+						|| ', íntegro: ' || ri.returned_good_quantity::text
+					ELSE CASE WHEN r.status = 'concluida' THEN 'íntegro' ELSE 'pendente' END
+				END AS condition,
+				r.actual_return_date::text AS "returnDate",
+				string_agg(unit.code, ', ' ORDER BY unit.unit_number) AS "unitCodes"
+			FROM rental_items ri
+			JOIN rentals r ON r.id = ri.rental_id
+			JOIN customers customer ON customer.id = r.customer_id
+			JOIN equipments e ON e.id = ri.equipment_id
+			LEFT JOIN rental_item_units item_unit ON item_unit.rental_item_id = ri.id
+			LEFT JOIN equipment_units unit ON unit.id = item_unit.equipment_unit_id
+			WHERE ri.equipment_id = $1
+			GROUP BY ri.id, e.id, r.id, customer.id
+			ORDER BY "eventDate" DESC`,
+			[equipmentId],
 		)
 		return {
 			statusCode: 200,

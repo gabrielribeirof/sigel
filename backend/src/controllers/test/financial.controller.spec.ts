@@ -159,4 +159,113 @@ describe('FinancialController', () => {
 			'2026-12-07',
 		)
 	})
+
+	it('authorizes payable-only access and validates list query filters', async () => {
+		const authorizer = new RecordingAuthorizer()
+		const server = new InMemoryHttpServer()
+		const controller = new FinancialController(server, createFinancialService(), authorizer)
+
+		const payableRes = await server.routes.get('GET /financial-titles')!({
+			params: {},
+			query: {
+				type: 'pagar',
+				status: 'aberto',
+				month: '2026-12',
+			},
+			body: {},
+			userId: 'user-id',
+		})
+		expect(payableRes.statusCode).toBe(200)
+
+		await expect(controller.list({
+			params: {},
+			query: { type: 'outro' },
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		await expect(controller.list({
+			params: {},
+			query: { status: 'pendente' },
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		await expect(controller.list({
+			params: {},
+			query: { month: '2026-13' },
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+	})
+
+	it('handles settlement routes and validates params', async () => {
+		const rentalId = '01900000-0000-7000-8000-000000000011'
+		const payableId = '01900000-0000-7000-8000-000000000012'
+		const service = {
+			list: jest.fn().mockResolvedValue([]),
+			settleReceivable: jest.fn().mockResolvedValue({ status: 'quitado' }),
+			settlePayable: jest.fn().mockResolvedValue({ status: 'quitado' }),
+			addPayableSettlementDate: jest.fn().mockResolvedValue({ status: 'quitado' }),
+		} as unknown as FinancialService
+		const server = new InMemoryHttpServer()
+		new FinancialController(server, service, new RecordingAuthorizer())
+
+		const settleRec = server.routes.get('POST /financial-titles/receivables/:rentalId/:installment/settle')!
+		expect((await settleRec({
+			params: {
+				rentalId,
+				installment: '1',
+			},
+			query: {},
+			body: { paidOn: '2026-12-07' },
+			userId: 'user-id',
+		})).statusCode).toBe(200)
+		await expect(settleRec({
+			params: {
+				rentalId: 'bad',
+				installment: '1',
+			},
+			query: {},
+			body: null,
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+		await expect(settleRec({
+			params: {
+				rentalId,
+				installment: '0',
+			},
+			query: {},
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		const settlePay = server.routes.get('POST /financial-titles/payables/:id/settle')!
+		expect((await settlePay({
+			params: { id: payableId },
+			query: {},
+			body: null,
+			userId: 'user-id',
+		})).statusCode).toBe(200)
+		await expect(settlePay({
+			params: { id: 'bad' },
+			query: {},
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		const addDate = server.routes.get('PATCH /financial-titles/payables/:id/settlement-date')!
+		expect((await addDate({
+			params: { id: payableId },
+			query: {},
+			body: null,
+			userId: 'user-id',
+		})).statusCode).toBe(200)
+		await expect(addDate({
+			params: { id: 'bad' },
+			query: {},
+			body: {},
+			userId: 'user-id',
+		})).rejects.toMatchObject({ statusCode: 400 })
+	})
 })

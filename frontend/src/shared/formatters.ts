@@ -73,10 +73,8 @@ export function formatPercentageInput(value: string): string {
 }
 
 export function formatTaxDocument(value: string, kind: TaxDocumentKind): string {
-  const maxDigits = kind === 'CPF' ? 11 : 14
-  const digits = value.replace(/\D/g, '').slice(0, maxDigits)
-
   if (kind === 'CPF') {
+    const digits = value.replace(/\D/g, '').slice(0, 11)
     const first = digits.slice(0, 3)
     const second = digits.slice(3, 6)
     const third = digits.slice(6, 9)
@@ -89,11 +87,14 @@ export function formatTaxDocument(value: string, kind: TaxDocumentKind): string 
     ].filter(Boolean).join('')
   }
 
-  const first = digits.slice(0, 2)
-  const second = digits.slice(2, 5)
-  const third = digits.slice(5, 8)
-  const fourth = digits.slice(8, 12)
-  const final = digits.slice(12, 14)
+  const characters = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 14)
+  const base = characters.slice(0, 12)
+  const checkDigits = characters.slice(12).replace(/\D/g, '').slice(0, 2)
+  const first = base.slice(0, 2)
+  const second = base.slice(2, 5)
+  const third = base.slice(5, 8)
+  const fourth = base.slice(8, 12)
+  const final = checkDigits
   return [
     first,
     second && `.${second}`,
@@ -104,14 +105,16 @@ export function formatTaxDocument(value: string, kind: TaxDocumentKind): string 
 }
 
 export function unmaskTaxDocument(value: string): string {
-  return value.replace(/\D/g, '')
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
 export function formatEquipmentStatus(value: string): string {
   const labels: Record<string, string> = {
+    novo: 'Novo',
     disponivel: 'Disponível',
     locado: 'Locado',
     manutencao: 'Manutenção',
+    em_manutencao_externa: 'Em manutenção externa',
     baixado: 'Baixado',
   }
   return labels[value] ?? value

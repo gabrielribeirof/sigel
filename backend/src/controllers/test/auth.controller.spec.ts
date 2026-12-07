@@ -98,5 +98,36 @@ describe('AuthController', () => {
 			body: {},
 			cookies: {},
 		})).statusCode).toBe(204)
+
+		// Also exercise registered route handlers directly
+		const loginRoute = await server.routes.get('POST /auth/login')!({
+			params: {},
+			query: {},
+			body: {
+				email: 'admin@example.com',
+				password: 'password',
+			},
+			cookies: {},
+		})
+		const accessRoute = loginRoute.cookies?.find(c => c.name === 'sigel_access_token')?.value ?? ''
+		const refreshRoute = loginRoute.cookies?.find(c => c.name === 'sigel_refresh_token')?.value ?? ''
+		expect((await server.routes.get('GET /auth/me')!({
+			params: {},
+			query: {},
+			body: {},
+			cookies: { sigel_access_token: accessRoute },
+		})).statusCode).toBe(200)
+		expect((await server.routes.get('POST /auth/refresh')!({
+			params: {},
+			query: {},
+			body: {},
+			cookies: { sigel_refresh_token: refreshRoute },
+		})).statusCode).toBe(200)
+		expect((await server.routes.get('POST /auth/logout')!({
+			params: {},
+			query: {},
+			body: {},
+			cookies: {},
+		})).statusCode).toBe(204)
 	})
 })

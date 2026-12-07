@@ -15,6 +15,8 @@ import { EquipmentTypeormEntity } from './entities/equipment.typeorm-entity.js'
 import { PromotionTypeormEntity } from './entities/promotion.typeorm-entity.js'
 import { RentalTypeormEntity } from './entities/rental.typeorm-entity.js'
 import { RentalItemTypeormEntity } from './entities/rental-item.typeorm-entity.js'
+import { EquipmentUnitTypeormEntity } from './entities/equipment-unit.typeorm-entity.js'
+import { RentalItemUnitTypeormEntity } from './entities/rental-item-unit.typeorm-entity.js'
 
 const directory = dirname(fileURLToPath(import.meta.url))
 
@@ -41,6 +43,8 @@ export const TypeORMDataSource = new DataSource({
 		SupplierTypeormEntity,
 		RentalTypeormEntity,
 		RentalItemTypeormEntity,
+		EquipmentUnitTypeormEntity,
+		RentalItemUnitTypeormEntity,
 	],
 	migrations: [join(directory, 'migrations/*.{js,ts}')],
 })

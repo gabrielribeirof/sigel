@@ -6,6 +6,7 @@ import { SupplierTypeormEntity } from '../../config/typeorm/entities/supplier.ty
 import type { HttpMethod, HttpServer, RouteHandler } from '../../infrastructure/http/http.types.js'
 import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
+import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import type { PermissionBit } from '../../domain/role/permission-bit.js'
 import { Identifier } from '../../domain/shared/identifier.js'
 import { UUIDv7IdentifierProvider } from '../../infrastructure/providers/identity/uuid-v7.identifier-provider.js'
@@ -159,7 +160,12 @@ describe('PartyController', () => {
 		expect(createdSupplier.statusCode).toBe(201)
 		const supplierBody = createdSupplier.body as SupplierTypeormEntity
 
-		const listSuppliers = await sut.list('suppliers')
+		const listSuppliers = await sut.list('suppliers', {
+			params: {},
+			query: {},
+			body: {},
+			userId: 'user-1',
+		})
 		expect(listSuppliers.statusCode).toBe(200)
 		expect(listSuppliers.body).toHaveLength(1)
 
@@ -171,6 +177,44 @@ describe('PartyController', () => {
 		})
 		expect(deletedSupplier.statusCode).toBe(200)
 		expect(deletedSupplier.body).toBeNull()
+
+		// Exercise registered route handlers including supplier update
+		const createdSup2 = await httpServer.routes.get('POST /suppliers')!.handler({
+			params: {},
+			query: {},
+			body: {
+				name: 'Fornecedor Beta',
+				document: '11.222.333/0001-81',
+			},
+			userId: 'user-1',
+		})
+		const sup2Id = (createdSup2.body as SupplierTypeormEntity).id
+		expect((await httpServer.routes.get('GET /suppliers')!.handler({
+			params: {},
+			query: {},
+			body: {},
+			userId: 'user-1',
+		})).statusCode).toBe(200)
+		expect((await httpServer.routes.get('GET /suppliers/:id')!.handler({
+			params: { id: sup2Id },
+			query: {},
+			body: {},
+			userId: 'user-1',
+		})).statusCode).toBe(200)
+		const updatedSup2 = await httpServer.routes.get('PUT /suppliers/:id')!.handler({
+			params: { id: sup2Id },
+			query: {},
+			body: { name: 'Fornecedor Beta Ltda' },
+			userId: 'user-1',
+		})
+		expect(updatedSup2.statusCode).toBe(200)
+		expect((updatedSup2.body as SupplierTypeormEntity).name).toBe('Fornecedor Beta Ltda')
+		expect((await httpServer.routes.get('DELETE /suppliers/:id')!.handler({
+			params: { id: sup2Id },
+			query: {},
+			body: {},
+			userId: 'user-1',
+		})).statusCode).toBe(200)
 	})
 
 	it.each([
@@ -185,10 +229,6 @@ describe('PartyController', () => {
 			authorizer,
 			httpServer,
 		)
-
-		const listed = await sut.list(resource)
-		expect(listed.statusCode).toBe(200)
-		expect(authorizer.calls).toHaveLength(0)
 
 		await expect(sut.create(resource, {
 			params: {},
@@ -225,5 +265,32 @@ describe('PartyController', () => {
 				requirement: permission,
 			},
 		])
+	})
+
+	it.each([
+		['customers', PermissionRequirement.any(Permission.ManageCustomers, Permission.RegisterRentals)],
+		['suppliers', PermissionRequirement.any(Permission.ManageSuppliers, Permission.ManageStockEntries)],
+	] as const)('should authorize %s reads for operational users', async (resource, requirement) => {
+		const httpServer = new InMemoryHttpServer()
+		const authorizer = new RecordingAuthorizer()
+		const sut = new PartyController(
+			new PartyService<CustomerTypeormEntity>(createInMemoryRepository(), 'customer'),
+			new PartyService<SupplierTypeormEntity>(createInMemoryRepository(), 'supplier'),
+			authorizer,
+			httpServer,
+		)
+
+		const listed = await sut.list(resource, {
+			params: {},
+			query: {},
+			body: {},
+			userId: 'user-1',
+		})
+
+		expect(listed.statusCode).toBe(200)
+		expect(authorizer.calls).toEqual([{
+			userId: 'user-1',
+			requirement,
+		}])
 	})
 })

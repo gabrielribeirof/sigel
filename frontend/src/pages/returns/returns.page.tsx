@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
+import { useAuth } from '../../shared/auth/use-auth'
 import { formatDate, formatTaxDocument } from '../../shared/formatters'
 import { ClearFiltersButton } from '../shared/clear-filters-button'
+import { Tooltip } from '../shared/tooltip'
 
 type Pending = {
   id: string
@@ -14,11 +16,20 @@ type Pending = {
 }
 type Detail = {
   rental: Record<string, unknown>
-  items: Array<{ equipmentId: string; code: string; name: string; categoryName: string }>
+  items: Array<{
+    equipmentId: string
+    code: string
+    name: string
+    categoryName: string
+    quantity: number
+    units: Array<{ id: string; code: string; status: string }>
+  }>
 }
+type ReturnCondition = 'bom' | 'danificado'
 
 export function ReturnsPage() {
   const client = useQueryClient()
+  const { user } = useAuth()
   const pending = useQuery({
     queryKey: ['pending-returns'],
     queryFn: () => api.get<Pending[]>('/returns/pending'),
@@ -28,31 +39,39 @@ export function ReturnsPage() {
   const [expectedReturnDate, setExpectedReturnDate] = useState('')
   const [detail, setDetail] = useState<Detail | null>(null)
   const [actualReturnDate, setActualReturnDate] = useState('')
-  const [conditions, setConditions] = useState<Record<string, 'bom' | 'danificado'>>({})
+  const [conditions, setConditions] = useState<Record<string, ReturnCondition>>({})
   const [review, setReview] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [success, setSuccess] = useState('')
   const normalizedSearch = customerSearch.trim().toLocaleLowerCase('pt-BR')
-  const documentSearch = customerSearch.replace(/\D/g, '')
+  const documentSearch = customerSearch.toUpperCase().replace(/[^A-Z0-9]/g, '')
   const filteredPending = (pending.data ?? []).filter(rental => {
     const matchesName = rental.customerName.toLocaleLowerCase('pt-BR').includes(normalizedSearch)
     const matchesDocument = Boolean(documentSearch)
-      && rental.customerDocument.replace(/\D/g, '').includes(documentSearch)
+      && rental.customerDocument.toUpperCase().replace(/[^A-Z0-9]/g, '').includes(documentSearch)
     const matchesReturnDate = !expectedReturnDate
       || rental.expectedReturnDate.slice(0, 10) === expectedReturnDate
     return (!normalizedSearch || matchesName || matchesDocument) && matchesReturnDate
   })
 
   const assessed = Boolean(
-    actualReturnDate && detail?.items.length && detail.items.every(item => conditions[item.equipmentId]),
+    actualReturnDate
+      && detail?.items.length
+      && detail.items.every(item =>
+        item.units.length === item.quantity
+        && item.units.every(unit => unit.status === 'locado' && conditions[unit.id]),
+      ),
   )
   const payload = () => ({
     actualReturnDate,
     items:
       detail?.items.map(item => ({
         equipmentId: item.equipmentId,
-        condition: conditions[item.equipmentId],
+        units: item.units.map(unit => ({
+          equipmentUnitId: unit.id,
+          condition: conditions[unit.id],
+        })),
       })) ?? [],
   })
   const open = async (id: string) => {
@@ -63,8 +82,14 @@ export function ReturnsPage() {
     setReview(false)
     setSelected(id)
     try {
-      setDetail(await api.get<Detail>(`/returns/${id}`))
-      setConditions({})
+      const returnDetail = await api.get<Detail>(`/returns/${id}`)
+      setDetail(returnDetail)
+      setConditions(Object.fromEntries(returnDetail.items.flatMap(item =>
+        item.units.map(unit => [unit.id, 'bom' as const]),
+      )))
+      if (returnDetail.items.some(item => item.units.length !== item.quantity)) {
+        setError('Esta locação não tem todas as unidades associadas. Revise a migração do estoque antes de concluir a vistoria.')
+      }
       setActualReturnDate(new Date().toLocaleDateString('en-CA'))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível carregar a locação.')
@@ -176,7 +201,7 @@ export function ReturnsPage() {
                     )}
                     {' · '}Retirada: {formatDate(rental.pickupDate)}
                     {' · '}Prevista: {formatDate(rental.expectedReturnDate)}
-                    {' · '}{rental.itemCount} equipamento(s)
+                    {' · '}{rental.itemCount} unidade(s)
                   </p>
                 </div>
                 <button
@@ -225,35 +250,37 @@ export function ReturnsPage() {
                   <p className="font-medium text-slate-900">{item.name}</p>
                   <p className="text-sm text-slate-500">
                     {item.code} · {item.categoryName}
+                    {' · '}{item.quantity} unidade(s)
                   </p>
                 </div>
                 <label className="block text-sm font-medium text-slate-700">
                   Estado de conservação
-                  {review ? (
-                    <p className="mt-2 font-normal text-slate-900">
-                      {conditions[item.equipmentId] === 'danificado'
-                        ? 'Danificado - será enviado para manutenção'
-                        : 'Bom - voltará a ficar disponível'}
-                    </p>
-                  ) : (
-                    <select
-                      className="input mt-2"
-                      disabled={busy}
-                      onChange={event =>
-                        setConditions(old => ({
-                          ...old,
-                          [item.equipmentId]: event.target.value as 'bom' | 'danificado',
-                        }))
-                      }
-                      value={conditions[item.equipmentId] ?? ''}
-                    >
-                      <option value="" disabled>
-                        Selecione o estado
-                      </option>
-                      <option value="bom">Bom / disponível</option>
-                      <option value="danificado">Danificado / manutenção</option>
-                    </select>
-                  )}
+                  <div className="mt-2 space-y-2">
+                    {item.units.map(unit => (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3" key={unit.id}>
+                        <span className="font-mono text-xs text-slate-700">{unit.code}</span>
+                        {review ? (
+                          <span className="text-sm font-normal text-slate-900">
+                            {conditions[unit.id] === 'danificado' ? 'Danificada · manutenção' : 'Íntegra · disponível'}
+                          </span>
+                        ) : (
+                          <select
+                            className="input max-w-xs"
+                            disabled={busy}
+                            onChange={event => {
+                              if (event.target.value === 'bom' || event.target.value === 'danificado') {
+                                setConditions(old => ({ ...old, [unit.id]: event.target.value as ReturnCondition }))
+                              }
+                            }}
+                            value={conditions[unit.id] ?? ''}
+                          >
+                            <option value="bom">Íntegra · disponível</option>
+                            <option value="danificado">Danificada · manutenção</option>
+                          </select>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </label>
               </div>
             ))}
@@ -274,14 +301,19 @@ export function ReturnsPage() {
               {review ? 'Voltar' : 'Cancelar'}
             </button>
             {review ? (
-              <button
-                className="button-primary"
-                disabled={busy}
-                onClick={() => void complete()}
-                type="button"
+              <Tooltip content={!user?.hasActiveEmployee
+                ? 'Concluir a devolução exige um usuário vinculado a um funcionário ativo.'
+                : undefined}
               >
-                {busy ? 'Concluindo...' : 'Confirmar recebimento'}
-              </button>
+                <button
+                  className="button-primary"
+                  disabled={busy || !user?.hasActiveEmployee}
+                  onClick={() => void complete()}
+                  type="button"
+                >
+                  {busy ? 'Concluindo...' : 'Confirmar recebimento'}
+                </button>
+              </Tooltip>
             ) : (
               <button
                 className="button-primary"

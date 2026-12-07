@@ -11,6 +11,10 @@ import { UserService } from '../user.service.js'
 import { AuthService } from '../auth.service.js'
 import { JoseTokenProvider } from '../../infrastructure/providers/token/jose-token.provider.js'
 import { CryptoRefreshTokenProvider } from '../../infrastructure/providers/token/crypto-refresh-token.provider.js'
+import { EmployeeService } from '../employee.service.js'
+import {
+	InMemoryEmployeeRepository,
+} from '../../infrastructure/repositories/in-memory/in-memory-employee.repository.js'
 
 const request = (cookies: Record<string, string> = {}) => ({
 	params: {},
@@ -44,18 +48,30 @@ describe('AuthService', () => {
 		const role = await new RoleService(roles).create('Administrator')
 		const tokens = new InMemoryAuthTokenRepository()
 		const userService = new UserService(users, roles, new FakePasswordHasher(), tokens)
+		const employeeService = new EmployeeService(new InMemoryEmployeeRepository())
 		const user = await userService.create({
 			email: 'admin@example.com',
 			password: 'password',
 			roleId: role.id,
 			employeeId: null,
 		})
+		const employee = await employeeService.create({
+			registration: 'AUTH-001',
+			name: 'Funcionário Ativo',
+			sector: 'administrative',
+			admissionDate: new Date('2024-01-01'),
+			terminationDate: null,
+			userId: user.id.value,
+		})
+		await userService.update(user.id, { employeeId: employee.id.value })
 		return {
 			sut: new AuthService(
 				userService,
 				tokens,
 				new JoseTokenProvider(),
 				new CryptoRefreshTokenProvider(),
+				undefined,
+				employeeService,
 			),
 			userService,
 			user,
@@ -66,6 +82,7 @@ describe('AuthService', () => {
 	it('should issue cookies, authenticate, rotate refresh tokens and logout', async () => {
 		const { sut, tokens } = await createSut()
 		const login = await sut.login('admin@example.com', 'password')
+		expect(login.body).toMatchObject({ hasActiveEmployee: true })
 		expect(login.cookies).toHaveLength(2)
 		const access = cookieValue(login.cookies ?? [], 'sigel_access_token')
 		const refresh = cookieValue(login.cookies ?? [], 'sigel_refresh_token')
@@ -109,5 +126,35 @@ describe('AuthService', () => {
 		await expect(
 			sut.authenticate(request({ sigel_access_token: access })),
 		).rejects.toMatchObject({ statusCode: 401 })
+	})
+
+	it('should revoke tokens when user becomes inactive and on active refresh logout', async () => {
+		const { sut, user, tokens } = await createSut()
+		const login = await sut.login('admin@example.com', 'password')
+		const access = cookieValue(login.cookies ?? [], 'sigel_access_token')
+		const refresh = cookieValue(login.cookies ?? [], 'sigel_refresh_token')
+
+		// Logout with an active refresh token revokes it
+		await sut.logout(request({ sigel_refresh_token: refresh }))
+		expect(tokens.all().some(t => t.type === 'refresh' && t.revokedAt !== null)).toBe(true)
+
+		// Deactivate user in-place without revoking tokens first so AuthService revokes them
+		const login2 = await sut.login('admin@example.com', 'password')
+		const access2 = cookieValue(login2.cookies ?? [], 'sigel_access_token')
+		const refresh2 = cookieValue(login2.cookies ?? [], 'sigel_refresh_token')
+		user.update({ active: false })
+
+		await expect(sut.refresh(request({ sigel_refresh_token: refresh2 }))).rejects.toMatchObject({ statusCode: 401 })
+		expect(tokens.all().every(t => t.revokedAt !== null)).toBe(true)
+
+		// Re-activate and issue again, then deactivate in-place to hit authenticate deactivation branch
+		user.update({ active: true })
+		const login3 = await sut.login('admin@example.com', 'password')
+		const access3 = cookieValue(login3.cookies ?? [], 'sigel_access_token')
+		user.update({ active: false })
+		await expect(sut.authenticate(request({ sigel_access_token: access3 })))
+			.rejects.toMatchObject({ statusCode: 401 })
+		expect(access).toBeDefined()
+		expect(access2).toBeDefined()
 	})
 })

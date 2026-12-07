@@ -7,15 +7,22 @@ export type Installment = {
 	paidOn: string | null
 }
 type Selection = {
-	categoryId: string
-	name: string
+	equipmentId: string
 	quantity: number
 }
 type Equipment = {
 	id: string
 	code: string
+	name: string
+	categoryId: string
+	categoryName: string
 	rateCents: string
+	availableQuantity: number
 	eligible: boolean
+}
+type Reservation = Equipment & {
+	quantity: number
+	unitIds: string[]
 }
 type Promotion = {
 	id: string
@@ -51,41 +58,72 @@ export async function quoteRental(manager: EntityManager, input: {
 		promotion = rows[0]
 	}
 	const days = Math.max(1, (Date.parse(input.returnDate) - Date.parse(input.pickupDate)) / 86400000)
-	const units: Equipment[] = []
+	const reservations: Reservation[] = []
 	const items = []
 	let gross = 0n
 	let eligible = 0n
 	for (const item of input.items) {
 		const rows = await manager.query(
-			`SELECT e.id, e.code, (e.daily_rate * 100)::bigint AS "rateCents",
+			`SELECT e.id, e.code, e.name, e.category_id AS "categoryId",
+				c.name AS "categoryName", (e.daily_rate * 100)::bigint AS "rateCents",
+				(SELECT COUNT(*)::int FROM equipment_units unit
+					WHERE unit.equipment_id = e.id AND unit.status IN ('novo', 'disponivel'))
+					AS "availableQuantity",
 				EXISTS (
 					SELECT 1
 					FROM promotion_equipments pe
-					WHERE pe.equipment_id = e.id AND pe.promotion_id = $3
+					WHERE pe.equipment_id = e.id AND pe.promotion_id = $2
 				) AS eligible
 			FROM equipments e
-			WHERE e.category_id = $1 AND e.name = $2 AND e.status = 'disponivel'
-			ORDER BY eligible DESC, e.code ${lock ? 'FOR UPDATE OF e' : ''}`,
-			[item.categoryId, item.name, input.promotionId],
+			JOIN categories c ON c.id = e.category_id
+			WHERE e.id = $1
+			${lock ? 'FOR UPDATE OF e' : ''}`,
+			[item.equipmentId, input.promotionId],
 		) as Equipment[]
-		if (rows.length < item.quantity) {
+		const equipment = rows[0]
+		if (!equipment || Number(equipment.availableQuantity) < item.quantity) {
+			const equipmentName = equipment?.name ?? 'equipamento'
+			const availableQuantity = Number(equipment?.availableQuantity ?? 0)
 			reject(
-				`Estoque insuficiente para ${item.name}. Disponíveis: ${rows.length}; solicitados: ${item.quantity}.`,
+				`Estoque insuficiente para ${equipmentName}. `
+				+ `Disponíveis: ${availableQuantity}; solicitados: ${item.quantity}.`,
 			)
 		}
-		for (const unit of rows.slice(0, item.quantity)) {
-			const cost = BigInt(unit.rateCents) * BigInt(days)
-			gross += cost
-			if (unit.eligible) eligible += cost
-			units.push(unit)
+		const unitRows = lock
+			? await manager.query(
+				`SELECT id FROM equipment_units
+				WHERE equipment_id = $1 AND status IN ('novo', 'disponivel')
+				ORDER BY CASE status WHEN 'novo' THEN 0 ELSE 1 END, unit_number
+				LIMIT $2 FOR UPDATE`,
+				[item.equipmentId, item.quantity],
+			) as Array<{ id: string }>
+			: []
+		if (lock && unitRows.length !== item.quantity) {
+			reject(
+				`Estoque insuficiente para ${equipment.name}. `
+				+ `Disponíveis: ${unitRows.length}; solicitados: ${item.quantity}.`,
+			)
 		}
+		const cost = BigInt(equipment.rateCents) * BigInt(days) * BigInt(item.quantity)
+		gross += cost
+		if (equipment.eligible) eligible += cost
+		reservations.push({
+			...equipment,
+			quantity: item.quantity,
+			unitIds: unitRows.map(unit => unit.id),
+		})
 		items.push({
 			...item,
-			available: rows.length,
-			dailyRate: rows.reduce((lowest, unit) => Math.min(lowest, Number(unit.rateCents)), Infinity) / 100,
+			code: equipment.code,
+			name: equipment.name,
+			categoryName: equipment.categoryName,
+			available: equipment.availableQuantity,
+			dailyRate: Number(equipment.rateCents) / 100,
 		})
 	}
-	if (promotion && !units.some(unit => unit.eligible)) reject('Nenhum equipamento selecionado pertence ao pacote.')
+	if (promotion && !reservations.some(unit => unit.eligible)) {
+		reject('Nenhum equipamento selecionado pertence ao pacote.')
+	}
 	const discount = (eligible * BigInt(promotion?.basisPoints ?? 0) + 5000n) / 10000n
 	if (gross > BigInt(Number.MAX_SAFE_INTEGER)) reject('Valor da locação acima do limite suportado.')
 	const totalCents = Number(gross - discount)
@@ -106,7 +144,7 @@ export async function quoteRental(manager: EntityManager, input: {
 		reject(`A soma das parcelas deve ser igual ao total da locação: R$ ${(totalCents / 100).toFixed(2)}.`)
 	}
 	return {
-		units,
+		units: reservations,
 		summary: {
 			customer,
 			items,

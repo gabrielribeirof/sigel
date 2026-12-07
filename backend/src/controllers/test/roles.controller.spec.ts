@@ -196,4 +196,50 @@ describe('RoleController', () => {
 		expect(role.has(Permission.ManageRoles)).toBe(false)
 		expect(authorizer.requirement.isSatisfiedBy(role)).toBe(true)
 	})
+
+	it('creates, lists, updates, and deletes roles through registered routes', async () => {
+		const httpServer = new InMemoryHttpServer()
+		new RoleController(new RoleService(new InMemoryRoleRepository()), new AllowingAuthorizer(), httpServer)
+
+		const created = await httpServer.routes.get('POST /roles')!({
+			body: {
+				name: 'Operador',
+				permissionsMask: '3',
+			},
+			params: {},
+			query: {},
+			userId: 'u1',
+		})
+		expect(created.statusCode).toBe(201)
+		const roleId = (created.body as { id: string }).id
+
+		const listed = await httpServer.routes.get('GET /roles')!({
+			body: {},
+			params: {},
+			query: {},
+			userId: 'u1',
+		})
+		expect(listed.statusCode).toBe(200)
+		expect(listed.body).toHaveLength(1)
+
+		const updated = await httpServer.routes.get('PUT /roles/:id')!({
+			body: {
+				name: 'Operador Senior',
+				permissionsMask: '7',
+			},
+			params: { id: roleId },
+			query: {},
+			userId: 'u1',
+		})
+		expect(updated.statusCode).toBe(200)
+		expect((updated.body as { name: string }).name).toBe('Operador Senior')
+
+		const removed = await httpServer.routes.get('DELETE /roles/:id')!({
+			body: {},
+			params: { id: roleId },
+			query: {},
+			userId: 'u1',
+		})
+		expect(removed.statusCode).toBe(200)
+	})
 })

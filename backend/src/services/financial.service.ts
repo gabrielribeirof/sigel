@@ -92,7 +92,7 @@ export class FinancialService {
 					ft.id::text AS id,
 					'pagar'::varchar AS type,
 					ft.description,
-					COALESCE(se.supplier_name, 'Fornecedor não informado') AS counterparty,
+					COALESCE(supplier.name, se.supplier_name, 'Fornecedor não informado') AS counterparty,
 					ft.installment_number AS installment,
 					ft.due_date::text AS "dueDate",
 					ft.amount::numeric(12, 2)::text AS amount,
@@ -103,6 +103,7 @@ export class FinancialService {
 					COALESCE(ft.paid_on, ft.due_date) AS reference_date
 				FROM financial_titles ft
 				LEFT JOIN stock_entries se ON se.id = ft.stock_entry_id
+				LEFT JOIN suppliers supplier ON supplier.id = se.supplier_id
 				WHERE ft.title_type = 'pagar'
 			)
 			SELECT id, type, description, counterparty, installment, "dueDate", amount,

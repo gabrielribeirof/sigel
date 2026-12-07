@@ -155,4 +155,98 @@ describe('FinancialService', () => {
 			]),
 		)
 	})
+
+	it('validates IDs, installments, dates, and conflict states across settlements', async () => {
+		const { service, manager } = createService()
+
+		await expect(service.settleReceivable('bad-id', 1, '2026-12-01')).rejects.toMatchObject({ statusCode: 400 })
+		await expect(service.settleReceivable(RENTAL_ID, 0, '2026-12-01')).rejects.toMatchObject({ statusCode: 400 })
+		await expect(service.settleReceivable(RENTAL_ID, 1, 123)).rejects.toMatchObject({ statusCode: 400 })
+
+		manager.query.mockResolvedValueOnce([{
+			id: TITLE_ID,
+			status: 'quitado',
+			paid_on: '2026-12-01',
+		}])
+		await expect(service.settlePayable(TITLE_ID, '2026-12-02')).rejects.toMatchObject({ statusCode: 409 })
+
+		manager.query.mockResolvedValueOnce([])
+		await expect(service.addPayableSettlementDate(TITLE_ID, '2026-12-07'))
+			.rejects.toMatchObject({ statusCode: 404 })
+
+		manager.query.mockResolvedValueOnce([{
+			id: TITLE_ID,
+			status: 'aberto',
+			paid_on: null,
+		}])
+		await expect(service.addPayableSettlementDate(TITLE_ID, '2026-12-07'))
+			.rejects.toMatchObject({ statusCode: 409 })
+
+		manager.query.mockResolvedValueOnce([{
+			id: TITLE_ID,
+			status: 'quitado',
+			paid_on: '2026-12-01',
+		}])
+		await expect(service.addPayableSettlementDate(TITLE_ID, '2026-12-07'))
+			.rejects.toMatchObject({ statusCode: 409 })
+	})
+
+	it('validates createPurchasePayables inputs and creates parcelado payables as aberto', async () => {
+		const { service, manager } = createService()
+
+		await expect(service.createPurchasePayables(manager as unknown as EntityManager, {
+			stockEntryId: TITLE_ID,
+			description: 'Compra',
+			paymentMode: 'avista',
+			installments: [],
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		await expect(service.createPurchasePayables(manager as unknown as EntityManager, {
+			stockEntryId: TITLE_ID,
+			description: 'Compra',
+			paymentMode: 'avista',
+			installments: [
+				{
+					dueDate: '2026-12-01',
+					amountCents: 100,
+				},
+				{
+					dueDate: '2026-12-02',
+					amountCents: 100,
+				},
+			],
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		await expect(service.createPurchasePayables(manager as unknown as EntityManager, {
+			stockEntryId: TITLE_ID,
+			description: 'Compra',
+			paymentMode: 'parcelado',
+			installments: [{
+				dueDate: '2026-12-01',
+				amountCents: 0,
+			}],
+		})).rejects.toMatchObject({ statusCode: 400 })
+
+		await service.createPurchasePayables(manager as unknown as EntityManager, {
+			stockEntryId: TITLE_ID,
+			description: 'Compra parcelada',
+			paymentMode: 'parcelado',
+			installments: [
+				{
+					dueDate: '2026-12-10',
+					amountCents: 5000,
+				},
+				{
+					dueDate: '2027-01-10',
+					amountCents: 5005,
+				},
+			],
+		})
+
+		expect(manager.query).toHaveBeenCalledTimes(2)
+		expect(manager.query).toHaveBeenLastCalledWith(
+			expect.stringContaining('INSERT INTO financial_titles'),
+			expect.arrayContaining(['Compra parcelada', '50.05', '2027-01-10', 'aberto', 2, null, TITLE_ID]),
+		)
+	})
 })

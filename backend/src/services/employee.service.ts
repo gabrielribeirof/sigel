@@ -40,6 +40,10 @@ export class EmployeeService {
 		return this.employees.findAll()
 	}
 
+	public hasActiveEmployeeForUser(userId: string): Promise<boolean> {
+		return this.employees.hasActiveEmployeeForUser(userId)
+	}
+
 	public async update(id: string | Identifier, input: EmployeeUpdateInput): Promise<Employee> {
 		const employee = await this.employees.findById(Identifier.from(id))
 		if (!employee) throw new NotFoundError('Employee')

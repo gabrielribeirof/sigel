@@ -6,6 +6,7 @@ import { CustomerTypeormEntity } from '../../config/typeorm/entities/customer.ty
 import { SupplierTypeormEntity } from '../../config/typeorm/entities/supplier.typeorm-entity.js'
 import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
+import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import type { PermissionBit } from '../../domain/role/permission-bit.js'
 
 const idSchema = vine.object({ id: vine.string() })
@@ -40,6 +41,10 @@ const partyPermission: Record<PartyResource, PermissionBit> = {
 	customers: Permission.ManageCustomers,
 	suppliers: Permission.ManageSuppliers,
 }
+const partyReadPermission: Record<PartyResource, PermissionRequirement> = {
+	customers: PermissionRequirement.any(Permission.ManageCustomers, Permission.RegisterRentals),
+	suppliers: PermissionRequirement.any(Permission.ManageSuppliers, Permission.ManageStockEntries),
+}
 
 export class PartyController {
 	public constructor(
@@ -49,7 +54,7 @@ export class PartyController {
 		httpServer: HttpServer,
 	) {
 		for (const resource of ['customers', 'suppliers'] as const) {
-			httpServer.register('GET', `/${resource}`, () => this.list(resource))
+			httpServer.register('GET', `/${resource}`, request => this.list(resource, request))
 			httpServer.register('GET', `/${resource}/:id`, request => this.get(resource, request))
 			httpServer.register('POST', `/${resource}`, request => this.create(resource, request))
 			httpServer.register('PUT', `/${resource}/:id`, request => this.update(resource, request))
@@ -61,7 +66,8 @@ export class PartyController {
 		return resource === 'customers' ? this.customers : this.suppliers
 	}
 
-	public async list(resource: PartyResource): Promise<Response> {
+	public async list(resource: PartyResource, request: Request): Promise<Response> {
+		await this.authorizer.authorize(request.userId, partyReadPermission[resource])
 		return {
 			statusCode: StatusCode.Ok,
 			body: await this.service(resource).findAll(),
@@ -69,6 +75,7 @@ export class PartyController {
 	}
 
 	public async get(resource: PartyResource, request: Request): Promise<Response> {
+		await this.authorizer.authorize(request.userId, partyReadPermission[resource])
 		await validate(idSchema, request.params)
 		return {
 			statusCode: StatusCode.Ok,

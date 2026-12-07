@@ -9,9 +9,10 @@ type SearchableSelectProps = {
   options: EntityRow[]
   onChange: (value: string) => void
   error?: string
+  required?: boolean
 }
 
-export function SearchableSelect({ label, value, options, onChange, error }: SearchableSelectProps) {
+export function SearchableSelect({ label, value, options, onChange, error, required }: SearchableSelectProps) {
   const id = useId()
   const [term, setTerm] = useState('')
   const debouncedTerm = useDebouncedValue(term)
@@ -37,11 +38,12 @@ export function SearchableSelect({ label, value, options, onChange, error }: Sea
         />
       </label>
       <label className="block text-sm font-medium text-slate-700" htmlFor={id}>
-        {label}
+        {label}{required && <span aria-hidden="true" className="text-rose-600"> *</span>}
         <select
           className="input mt-1 block"
           id={id}
           onChange={event => onChange(event.target.value)}
+          required={required}
           value={value}
         >
           <option value="">Selecione...</option>

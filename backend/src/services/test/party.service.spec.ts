@@ -108,6 +108,18 @@ describe('PartyService', () => {
 		await expect(service.findById(supplier.id)).rejects.toThrow(NotFoundError)
 	})
 
+	it('should create an alphanumeric CNPJ and normalize it to uppercase', async () => {
+		const service = new PartyService<CustomerTypeormEntity>(createInMemoryRepository(), 'customer')
+
+		const customer = await service.create({
+			type: 'PJ',
+			name: 'Empresa Alfanumérica',
+			document: '12.abc.345/01de-35',
+		})
+
+		expect(customer.document).toBe('12ABC34501DE35')
+	})
+
 	it('should reject invalid CPF/CNPJ, duplicates and invalid optional fields', async () => {
 		const customers = new PartyService<CustomerTypeormEntity>(createInMemoryRepository(), 'customer')
 		const suppliers = new PartyService<SupplierTypeormEntity>(createInMemoryRepository(), 'supplier')
@@ -127,6 +139,11 @@ describe('PartyService', () => {
 		await expect(suppliers.create({
 			name: 'Inválido',
 			document: '11222333000180',
+		})).rejects.toThrow(InvalidParametersError)
+
+		await expect(suppliers.create({
+			name: 'CNPJ alfanumérico inválido',
+			document: '12ABC34501DE3A',
 		})).rejects.toThrow(InvalidParametersError)
 
 		await expect(customers.create({

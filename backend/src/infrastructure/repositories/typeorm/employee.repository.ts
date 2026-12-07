@@ -24,6 +24,20 @@ export class TypeORMEmployeeRepository implements EmployeeRepository {
 		return entity ? EmployeeMapper.toDomain(entity) : null
 	}
 
+	public async hasActiveEmployeeForUser(userId: string): Promise<boolean> {
+		const rows = await this.repository.manager.query(
+			`SELECT EXISTS (
+				SELECT 1
+				FROM users account
+				JOIN employees employee ON employee.id = account.employee_id
+				WHERE account.id = $1 AND account.active = true
+					AND employee.termination_date IS NULL
+			) AS active`,
+			[userId],
+		) as Array<{ active: boolean }>
+		return rows[0]?.active === true
+	}
+
 	public async findAll(): Promise<Employee[]> {
 		return (await this.repository.find()).map(EmployeeMapper.toDomain)
 	}

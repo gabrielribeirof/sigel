@@ -67,14 +67,33 @@ function PartyModal({ kind, editing, onClose, onSave }: {
       title={`${editing ? 'Editar' : 'Novo'} ${kind === 'customers' ? 'cliente' : 'fornecedor'}`}
     >
       {kind === 'customers' && (
-        <label className="block text-sm font-medium text-slate-700">
-          Tipo de cliente
-          <select className="input mt-2" {...register('type', { required: 'Selecione o tipo.' })}>
-            <option value="PF">Pessoa física</option>
-            <option value="PJ">Pessoa jurídica</option>
-          </select>
+        <fieldset className="block text-sm font-medium text-slate-700">
+          <legend>Tipo de cliente</legend>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            {([
+              ['PF', 'Pessoa física (CPF)'],
+              ['PJ', 'Pessoa jurídica (CNPJ)'],
+            ] as const).map(([value, label]) => (
+              <label
+                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 ${
+                  type === value
+                    ? 'border-violet-500 bg-violet-50 text-violet-900'
+                    : 'border-slate-300 bg-white text-slate-700'
+                }`}
+                key={value}
+              >
+                <input
+                  className="h-4 w-4 accent-violet-600"
+                  type="radio"
+                  value={value}
+                  {...register('type', { required: 'Selecione o tipo.' })}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
           <FieldError message={errors.type?.message} />
-        </label>
+        </fieldset>
       )}
       <label className="block text-sm font-medium text-slate-700">
         {kind === 'customers' && type === 'PF' ? 'Nome completo' : 'Razão social / Nome'}
@@ -85,7 +104,8 @@ function PartyModal({ kind, editing, onClose, onSave }: {
         {kind === 'suppliers' || type === 'PJ' ? 'CNPJ' : 'CPF'}
         <input
           className="input mt-2"
-          inputMode="numeric"
+          autoCapitalize={documentType === 'CNPJ' ? 'characters' : undefined}
+          inputMode={documentType === 'CNPJ' ? 'text' : 'numeric'}
           maxLength={documentType === 'CNPJ' ? 18 : 14}
           placeholder={documentType === 'CNPJ' ? '00.000.000/0000-00' : '000.000.000-00'}
           {...documentField}

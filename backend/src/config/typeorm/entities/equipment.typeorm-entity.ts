@@ -24,11 +24,6 @@ export class EquipmentTypeormEntity {
 	}) dailyRate!: number
 
 	@Column({
-		name: 'status',
-		type: 'varchar',
-	}) status!: string
-
-	@Column({
 		name: 'storage_instructions',
 		type: 'text',
 		nullable: true,

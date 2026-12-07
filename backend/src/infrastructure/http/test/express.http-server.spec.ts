@@ -52,4 +52,47 @@ describe('ExpressHttpServer', () => {
 			message: 'Recurso não encontrado',
 		})
 	})
+
+	it('should support CORS preflight, cookies, authentication, and all HTTP methods', async () => {
+		const sut = new ExpressHttpServer()
+		sut.setAuthentication(async req => req.cookies?.token === 'valid' ? 'user-42' : undefined)
+		sut.register('POST', '/items', async req => ({
+			statusCode: 201,
+			body: { userId: req.userId },
+			cookies: [{
+				name: 'session',
+				value: 'abc',
+				maxAge: 1000,
+			}],
+		}))
+		sut.register('PUT', '/items/:id', async req => ({
+			statusCode: 200,
+			body: { id: req.params.id },
+		}))
+		sut.register('PATCH', '/items/:id', async req => ({
+			statusCode: 200,
+			body: { id: req.params.id },
+		}))
+		sut.register('DELETE', '/items/:id', async req => ({
+			statusCode: 200,
+			body: { id: req.params.id },
+		}))
+
+		const preflight = await request(sut.expressApp)
+			.options('/items')
+			.set('Origin', 'http://localhost:5173')
+		expect(preflight.status).toBe(204)
+		expect(preflight.headers['access-control-allow-origin']).toBe('http://localhost:5173')
+
+		const post = await request(sut.expressApp)
+			.post('/items')
+			.set('Cookie', 'token=valid')
+		expect(post.status).toBe(201)
+		expect(post.body).toEqual({ userId: 'user-42' })
+		expect(post.headers['set-cookie']).toBeDefined()
+
+		expect((await request(sut.expressApp).put('/items/1')).status).toBe(200)
+		expect((await request(sut.expressApp).patch('/items/1')).status).toBe(200)
+		expect((await request(sut.expressApp).delete('/items/1')).status).toBe(200)
+	})
 })

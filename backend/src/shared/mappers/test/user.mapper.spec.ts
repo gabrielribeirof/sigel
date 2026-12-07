@@ -18,8 +18,11 @@ describe('UserMapper', () => {
 			id: sut.id.value,
 			email: sut.email,
 			roleId: '01900000-0000-7000-8000-000000000001',
+			employeeId: null,
 			permissionsMask: '5',
+			hasActiveEmployee: false,
 		})
+		expect(UserMapper.toAuthenticatedDTO(sut, '5', true).hasActiveEmployee).toBe(true)
 		expect(UserMapper.toDomain(UserMapper.toPersistence(sut))).toEqual(sut)
 	})
 })

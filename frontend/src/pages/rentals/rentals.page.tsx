@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
+import { useAuth } from '../../shared/auth/use-auth'
+import { Tooltip } from '../shared/tooltip'
 import {
   formatCurrencyBRL,
   formatCurrencyInputValue,
@@ -10,13 +12,15 @@ import {
 
 type Customer = { id: string; name: string; document: string; type: string }
 type Option = {
+  equipmentId: string
+  code: string
   categoryId: string
   categoryName: string
   name: string
   available: number
   dailyRate: number
 }
-type Item = { categoryId: string; name: string; quantity: number }
+type Item = { equipmentId: string; quantity: number }
 type Installment = { dueDate: string; amountCents: number; paidOn: string | null }
 type Rental = Record<string, unknown>
 type Preview = {
@@ -27,13 +31,21 @@ type Preview = {
   customer: { name: string }
   pickupDate: string
   returnDate: string
-  items: Array<Item & { available: number; dailyRate: number }>
+  items: Array<Item & {
+    code: string
+    name: string
+    categoryName: string
+    available: number
+    dailyRate: number
+  }>
 }
 
 const money = (cents: number) => formatCurrencyBRL(cents / 100)
 
 export function RentalsPage() {
   const client = useQueryClient()
+  const { user } = useAuth()
+  const employeeRequiredMessage = 'Registrar uma locação exige um usuário vinculado a um funcionário ativo.'
   const options = useQuery({
     queryKey: ['rental-options'],
     queryFn: () =>
@@ -62,7 +74,7 @@ export function RentalsPage() {
     setInstallments(rows => [...rows, { dueDate: returnDate, amountCents: 0, paidOn: null }])
   const editInstallment = (index: number, change: Partial<Installment>) =>
     setInstallments(rows => rows.map((row, i) => (i === index ? { ...row, ...change } : row)))
-  const chosen = options.data?.equipments.find(x => `${x.categoryId}|${x.name}` === selected)
+  const chosen = options.data?.equipments.find(x => x.equipmentId === selected)
   const reset = () => {
     setCustomerId('')
     setPickupDate('')
@@ -85,14 +97,12 @@ export function RentalsPage() {
       setError('Informe uma quantidade inteira positiva.')
       return
     }
-    const existing = items.find(
-      item => item.categoryId === chosen.categoryId && item.name === chosen.name,
-    )
+    const existing = items.find(item => item.equipmentId === chosen.equipmentId)
     if (existing) {
       setError('Equipamento repetido. Ajuste a quantidade na linha existente.')
       return
     }
-    setItems(old => [...old, { categoryId: chosen.categoryId, name: chosen.name, quantity }])
+    setItems(old => [...old, { equipmentId: chosen.equipmentId, quantity }])
     setError('')
     setSelected('')
     setQuantity(1)
@@ -200,10 +210,10 @@ export function RentalsPage() {
                 <option value="">Selecione</option>
                 {(options.data?.equipments ?? []).map(item => (
                   <option
-                    key={`${item.categoryId}|${item.name}`}
-                    value={`${item.categoryId}|${item.name}`}
+                    key={item.equipmentId}
+                    value={item.equipmentId}
                   >
-                    {item.categoryName} / {item.name} ({item.available} disponíveis)
+                    {item.categoryName} / {item.name} · {item.code} ({item.available} disponíveis)
                   </option>
                 ))}
               </select>
@@ -237,8 +247,10 @@ export function RentalsPage() {
               </thead>
               <tbody>
                 {items.map((item, index) => (
-                  <tr className="border-t border-slate-100" key={`${item.categoryId}|${item.name}`}>
-                    <td className="p-3">{item.name}</td>
+                  <tr className="border-t border-slate-100" key={item.equipmentId}>
+                    <td className="p-3">
+                      {options.data?.equipments.find(equipment => equipment.equipmentId === item.equipmentId)?.name}
+                    </td>
                     <td className="p-3 text-center">{item.quantity}</td>
                     <td className="sticky right-0 z-10 min-w-28 border-l border-slate-100 bg-white p-3 text-center">
                       <button
@@ -363,8 +375,8 @@ export function RentalsPage() {
               Retirada: {formatDate(preview.pickupDate)} · Devolução prevista: {formatDate(preview.returnDate)}
             </p>
             {preview.items.map(item => (
-              <p key={`${item.categoryId}|${item.name}`}>
-                {item.name}: {item.quantity} unidade(s) · {item.available} disponível(is)
+              <p key={item.equipmentId}>
+                {item.categoryName} / {item.name} · {item.code}: {item.quantity} unidade(s) · {item.available} disponível(is)
               </p>
             ))}
             <p>
@@ -386,14 +398,16 @@ export function RentalsPage() {
               >
                 Voltar
               </button>
-              <button
-                className="button-primary"
-                disabled={busy}
-                onClick={() => void confirm()}
-                type="button"
-              >
-                {busy ? 'Registrando...' : 'Confirmar locação'}
-              </button>
+              <Tooltip content={!user?.hasActiveEmployee ? employeeRequiredMessage : undefined}>
+                <button
+                  className="button-primary"
+                  disabled={busy || !user?.hasActiveEmployee}
+                  onClick={() => void confirm()}
+                  type="button"
+                >
+                  {busy ? 'Registrando...' : 'Confirmar locação'}
+                </button>
+              </Tooltip>
             </div>
           </div>
         )}

@@ -8,6 +8,7 @@ import type { User } from '../domain/user/user.js'
 import { AppError, InvalidCredentialsError } from '../shared/errors/app.error.js'
 import { UserMapper } from '../shared/mappers/user.mapper.js'
 import { UserService } from './user.service.js'
+import type { EmployeeService } from './employee.service.js'
 
 const ACCESS_COOKIE = 'sigel_access_token'
 const REFRESH_COOKIE = 'sigel_refresh_token'
@@ -19,6 +20,7 @@ export class AuthService {
 		private readonly tokenProvider: TokenProvider,
 		private readonly refreshTokenProvider: RefreshTokenProvider,
 		private readonly roles?: RoleRepository,
+		private readonly employees?: EmployeeService,
 	) {}
 
 	public async login(email: string, password: string): Promise<Response> {
@@ -47,9 +49,10 @@ export class AuthService {
 		const user = await this.users.findById(userId)
 		if (!user) throw new InvalidCredentialsError()
 		const permissionsMask = await this.resolvePermissionsMask(user)
+		const hasActiveEmployee = await this.hasActiveEmployee(user.id.value)
 		return {
 			statusCode: 200,
-			body: UserMapper.toAuthenticatedDTO(user, permissionsMask),
+			body: UserMapper.toAuthenticatedDTO(user, permissionsMask, hasActiveEmployee),
 		}
 	}
 
@@ -106,9 +109,10 @@ export class AuthService {
 			expiresAt: refresh.expiresAt,
 		}))
 		const permissionsMask = await this.resolvePermissionsMask(user)
+		const hasActiveEmployee = await this.hasActiveEmployee(user.id.value)
 		return {
 			statusCode: 200,
-			body: UserMapper.toAuthenticatedDTO(user, permissionsMask),
+			body: UserMapper.toAuthenticatedDTO(user, permissionsMask, hasActiveEmployee),
 			cookies: [
 				{
 					name: ACCESS_COOKIE,
@@ -135,6 +139,10 @@ export class AuthService {
 		if (!this.roles) return '0'
 		const role = await this.roles.findById(user.roleId)
 		return role?.mask.toString() ?? '0'
+	}
+
+	private hasActiveEmployee(userId: string): Promise<boolean> {
+		return this.employees?.hasActiveEmployeeForUser(userId) ?? Promise.resolve(false)
 	}
 }
 

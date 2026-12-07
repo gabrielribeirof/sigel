@@ -65,6 +65,7 @@ export class Application {
 			new JoseTokenProvider(),
 			new CryptoRefreshTokenProvider(),
 			roles,
+			employeeService,
 		)
 		this.httpServer.setAuthentication?.(request => authService.authenticate(request))
 

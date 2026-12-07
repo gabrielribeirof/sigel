@@ -13,7 +13,10 @@ export type UserDTO = {
 	updatedAt: string
 }
 
-export type AuthenticatedUserDTO = Pick<UserDTO, 'id' | 'email' | 'roleId'> & { permissionsMask: string }
+export type AuthenticatedUserDTO = Pick<UserDTO, 'id' | 'email' | 'roleId' | 'employeeId'> & {
+	permissionsMask: string
+	hasActiveEmployee: boolean
+}
 
 export class UserMapper {
 	public static toDomain(entity: UserTypeormEntity): User {
@@ -51,12 +54,18 @@ export class UserMapper {
 		}
 	}
 
-	public static toAuthenticatedDTO(user: User, permissionsMask = '0'): AuthenticatedUserDTO {
+	public static toAuthenticatedDTO(
+		user: User,
+		permissionsMask = '0',
+		hasActiveEmployee = false,
+	): AuthenticatedUserDTO {
 		return {
 			id: user.id.value,
 			email: user.email,
 			roleId: user.roleId.value,
+			employeeId: user.employeeId?.value ?? null,
 			permissionsMask,
+			hasActiveEmployee,
 		}
 	}
 }

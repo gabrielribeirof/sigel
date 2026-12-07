@@ -18,13 +18,16 @@ export type CustomerUpdateInput = PartyUpdateInput & { type?: 'PF' | 'PJ' }
 type PartyEntity = CustomerTypeormEntity | SupplierTypeormEntity
 
 function validateDocument(value: string, type: 'PF' | 'PJ'): string {
-	const document = value.replace(/\D/g, '')
+	const document = type === 'PF'
+		? value.replace(/\D/g, '')
+		: value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 	const expected = type === 'PF' ? 11 : 14
-	if (document.length !== expected || /^(\d)\1+$/.test(document)) {
+	const repeatedCharacter = type === 'PF' ? /^(\d)\1+$/ : /^([A-Z0-9])\1+$/
+	if (document.length !== expected || repeatedCharacter.test(document)) {
 		throw new InvalidParametersError({ document: [`Informe um ${type === 'PF' ? 'CPF' : 'CNPJ'} válido.`] })
 	}
 	const digit = (base: string, weights: number[]) => {
-		const sum = [...base].reduce((acc, char, i) => acc + Number(char) * weights[i], 0)
+		const sum = [...base].reduce((acc, char, i) => acc + (char.charCodeAt(0) - 48) * weights[i], 0)
 		const remainder = sum % 11
 		return remainder < 2 ? 0 : 11 - remainder
 	}
@@ -36,6 +39,9 @@ function validateDocument(value: string, type: 'PF' | 'PJ'): string {
 		}
 	}
 	else {
+		if (!/^[A-Z0-9]{12}\d{2}$/.test(document)) {
+			throw new InvalidParametersError({ document: ['CNPJ inválido.'] })
+		}
 		const first = digit(document.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
 		const second = digit(document.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
 		if (first !== Number(document[12]) || second !== Number(document[13])) {
