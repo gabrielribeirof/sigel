@@ -97,6 +97,36 @@ describe('RoleController', () => {
 				keyName: 'Registrar devoluções e vistorias',
 				bit: '512',
 			},
+			{
+				key: 'ReadEmployees',
+				keyName: 'Consultar funcionários',
+				bit: '1024',
+			},
+			{
+				key: 'ManageCatalog',
+				keyName: 'Gerenciar catálogo (categorias, equipamentos e promoções)',
+				bit: '2048',
+			},
+			{
+				key: 'ManageAcquisitionRequests',
+				keyName: 'Registrar solicitações de aquisição',
+				bit: '4096',
+			},
+			{
+				key: 'EvaluateAcquisitionRequests',
+				keyName: 'Avaliar solicitações de aquisição',
+				bit: '8192',
+			},
+			{
+				key: 'ManageStockEntries',
+				keyName: 'Registrar entradas de estoque',
+				bit: '16384',
+			},
+			{
+				key: 'ReadReports',
+				keyName: 'Consultar relatórios',
+				bit: '32768',
+			},
 		])
 	})
 

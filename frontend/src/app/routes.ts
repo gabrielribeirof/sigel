@@ -11,6 +11,7 @@ const ROUTE_SEGMENTS = {
   categories: 'categories',
   equipments: 'equipments',
   promotions: 'promotions',
+  operations: 'operations',
   customers: 'customers',
   suppliers: 'suppliers',
   rentals: 'rentals',
@@ -30,21 +31,32 @@ export const ROUTES = {
   suppliers: `/dashboard/${ROUTE_SEGMENTS.suppliers}`,
   rentals: `/dashboard/${ROUTE_SEGMENTS.rentals}`,
   returns: `/dashboard/${ROUTE_SEGMENTS.returns}`,
+  operations: `/dashboard/${ROUTE_SEGMENTS.operations}`,
 } as const
 
 export const DASHBOARD_ROUTE_SEGMENTS = ROUTE_SEGMENTS
 
 export const ROUTE_PERMISSIONS = {
-  employees: PermissionRequirement.any(Permission.ManageEmployees, Permission.ManageUsers),
+  employees: PermissionRequirement.any(
+    Permission.ManageEmployees,
+    Permission.ManageUsers,
+    Permission.ReadEmployees,
+  ),
   users: Permission.ManageUsers,
   roles: PermissionRequirement.any(Permission.ManageRoles, Permission.ManageUsers),
   rentals: Permission.RegisterRentals,
   returns: Permission.RegisterReturns,
-  categories: Permission.ManageCategories,
-  equipments: Permission.ManageEquipments,
-  promotions: Permission.ManagePromotions,
+  categories: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManageCategories),
+  equipments: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManageEquipments),
+  promotions: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManagePromotions),
   customers: Permission.ManageCustomers,
   suppliers: Permission.ManageSuppliers,
+  operations: PermissionRequirement.any(
+    Permission.ManageAcquisitionRequests,
+    Permission.EvaluateAcquisitionRequests,
+    Permission.ManageStockEntries,
+    Permission.ReadReports,
+  ),
 } as const
 
 export type NavItem = {
@@ -66,4 +78,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { path: ROUTES.categories, label: 'Categorias', end: false, permission: ROUTE_PERMISSIONS.categories },
   { path: ROUTES.equipments, label: 'Equipamentos', end: false, permission: ROUTE_PERMISSIONS.equipments },
   { path: ROUTES.promotions, label: 'Pacotes promocionais', end: false, permission: ROUTE_PERMISSIONS.promotions },
+  { path: ROUTES.operations, label: 'Operações e relatórios', end: false, permission: ROUTE_PERMISSIONS.operations },
 ]

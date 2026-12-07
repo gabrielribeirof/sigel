@@ -12,7 +12,7 @@ import { PromotionTypeormEntity } from '../../config/typeorm/entities/promotion.
 import { TypeORMDataSource } from '../../config/typeorm/data-source.js'
 import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
-import type { PermissionBit } from '../../domain/role/permission-bit.js'
+import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 
 type RecordData = Record<string, unknown>
 type CatalogEntity = CategoryTypeormEntity | EquipmentTypeormEntity | PromotionTypeormEntity
@@ -27,10 +27,10 @@ const fields = {
 	promotions: ['name', 'startDate', 'endDate', 'discountPercent', 'rentalTarget'],
 } as const
 
-const catalogPermission: Record<keyof typeof fields, PermissionBit> = {
-	categories: Permission.ManageCategories,
-	equipments: Permission.ManageEquipments,
-	promotions: Permission.ManagePromotions,
+const catalogPermission: Record<keyof typeof fields, PermissionRequirement> = {
+	categories: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManageCategories),
+	equipments: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManageEquipments),
+	promotions: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManagePromotions),
 }
 
 function payload(value: unknown, keys: readonly string[]): RecordData {

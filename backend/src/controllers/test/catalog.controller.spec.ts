@@ -5,6 +5,7 @@ import type { HttpMethod, HttpServer, RouteHandler } from '../../infrastructure/
 import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
 import type { PermissionBit } from '../../domain/role/permission-bit.js'
+import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import { ForbiddenError } from '../../shared/errors/app.error.js'
 import type { CategoryTypeormEntity } from '../../config/typeorm/entities/category.typeorm-entity.js'
 import type { EquipmentTypeormEntity } from '../../config/typeorm/entities/equipment.typeorm-entity.js'
@@ -51,7 +52,10 @@ class RecordingAuthorizer implements Authorizer {
 
 	public constructor(private readonly shouldDeny: boolean = false) {}
 
-	public async authorize(userId: string | undefined, requirement: PermissionBit): Promise<void> {
+	public async authorize(
+		userId: string | undefined,
+		requirement: PermissionBit | PermissionRequirement,
+	): Promise<void> {
 		this.calls.push({
 			userId,
 			requirement,
@@ -133,11 +137,11 @@ describe('CatalogController', () => {
 		expect(authorizer.calls).toEqual([
 			{
 				userId: 'user-1',
-				requirement: permission,
+				requirement: PermissionRequirement.any(Permission.ManageCatalog, permission),
 			},
 			{
 				userId: 'user-1',
-				requirement: permission,
+				requirement: PermissionRequirement.any(Permission.ManageCatalog, permission),
 			},
 		])
 	})

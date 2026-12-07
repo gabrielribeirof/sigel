@@ -10,6 +10,7 @@ import { UsersPage } from './pages/users/users.page'
 import { PartiesPage } from './pages/parties/parties.page'
 import { RentalsPage } from './pages/rentals/rentals.page'
 import { ReturnsPage } from './pages/returns/returns.page'
+import { OperationsPage } from './pages/operations/operations.page'
 import { PermissionRoute, ProtectedRoute, PublicRoute } from './app/route-guards'
 import { DASHBOARD_ROUTE_SEGMENTS, ROUTE_PERMISSIONS, ROUTES } from './app/routes'
 
@@ -37,6 +38,9 @@ function AppRoutes() {
             </Route>
             <Route element={<PermissionRoute permission={ROUTE_PERMISSIONS.returns} />}>
               <Route path={DASHBOARD_ROUTE_SEGMENTS.returns} element={<ReturnsPage />} />
+            </Route>
+            <Route element={<PermissionRoute permission={ROUTE_PERMISSIONS.operations} />}>
+              <Route path={DASHBOARD_ROUTE_SEGMENTS.operations} element={<OperationsPage />} />
             </Route>
             <Route element={<PermissionRoute permission={ROUTE_PERMISSIONS.customers} />}>
               <Route element={<PartiesPage key="customers" kind="customers" />} path={DASHBOARD_ROUTE_SEGMENTS.customers} />

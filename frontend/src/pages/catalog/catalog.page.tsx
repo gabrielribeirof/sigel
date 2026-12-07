@@ -2,7 +2,7 @@ import type { FormEvent } from 'react'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../shared/api/client'
-import { Permission, type PermissionBit } from '../../shared/auth/permissions'
+import { Permission, PermissionRequirement } from '../../shared/auth/permissions'
 import { usePermissions } from '../../shared/auth/use-permissions'
 import { EntityList, type EntityColumn, type EntityRow } from '../shared/entity-list'
 import { FormModal } from '../shared/form-modal'
@@ -56,10 +56,10 @@ const definitions: Record<CatalogKind, { title: string; fields: CatalogField[] }
   },
 }
 
-const catalogPermissions: Record<CatalogKind, PermissionBit> = {
-  categories: Permission.ManageCategories,
-  equipments: Permission.ManageEquipments,
-  promotions: Permission.ManagePromotions,
+const catalogPermissions: Record<CatalogKind, PermissionRequirement> = {
+  categories: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManageCategories),
+  equipments: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManageEquipments),
+  promotions: PermissionRequirement.any(Permission.ManageCatalog, Permission.ManagePromotions),
 }
 
 export function CatalogPage({ kind }: { kind: CatalogKind }) {

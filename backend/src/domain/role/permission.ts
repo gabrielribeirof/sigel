@@ -13,6 +13,12 @@ export const Permission = {
 	ManageSuppliers: PermissionBit.create(1n << 7n),
 	RegisterRentals: PermissionBit.create(1n << 8n),
 	RegisterReturns: PermissionBit.create(1n << 9n),
+	ReadEmployees: PermissionBit.create(1n << 10n),
+	ManageCatalog: PermissionBit.create(1n << 11n),
+	ManageAcquisitionRequests: PermissionBit.create(1n << 12n),
+	EvaluateAcquisitionRequests: PermissionBit.create(1n << 13n),
+	ManageStockEntries: PermissionBit.create(1n << 14n),
+	ReadReports: PermissionBit.create(1n << 15n),
 } as const
 
 export type PermissionKey = keyof typeof Permission
@@ -28,6 +34,12 @@ export const PermissionKeyName: Record<PermissionKey, string> = {
 	ManageSuppliers: 'Gerenciar fornecedores',
 	RegisterRentals: 'Registrar locações',
 	RegisterReturns: 'Registrar devoluções e vistorias',
+	ReadEmployees: 'Consultar funcionários',
+	ManageCatalog: 'Gerenciar catálogo (categorias, equipamentos e promoções)',
+	ManageAcquisitionRequests: 'Registrar solicitações de aquisição',
+	EvaluateAcquisitionRequests: 'Avaliar solicitações de aquisição',
+	ManageStockEntries: 'Registrar entradas de estoque',
+	ReadReports: 'Consultar relatórios',
 }
 
 export const allPermissionsMask = (): bigint =>

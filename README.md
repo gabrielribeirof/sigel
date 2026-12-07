@@ -23,6 +23,12 @@ A migration `1731200000000-create-rentals-and-returns` cria as tabelas e adicion
 
 Conta de demonstração criada pela migration: `funcionario@eventpro.com.br` / `Teste123!`. A migration também cria um cliente e três unidades de equipamento para testar locação e devolução.
 
+## Operações e relatórios
+
+O módulo de operações permite registrar solicitações internas de aquisição, aprová-las ou rejeitá-las, registrar entradas por compra e retorno de manutenção e consultar relatórios de estoque, financeiro e desempenho promocional. Os acessos são controlados pelas permissões `ManageAcquisitionRequests`, `EvaluateAcquisitionRequests`, `ManageStockEntries` e `ReadReports`; `ReadEmployees` libera consulta de funcionários sem conceder permissão para alterá-los, e `ManageCatalog` permite gerenciar categorias, equipamentos e pacotes promocionais.
+
+A migration `1731500000000-create-operations` cria as tabelas do módulo e registra as permissões. O relatório financeiro considera títulos financeiros e parcelas de locação.
+
 ## Logins de demonstração
 
 - admin@eventpro.com.br - Teste123!

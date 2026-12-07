@@ -30,6 +30,7 @@ export class EmployeeController {
 			PermissionRequirement.any(
 				Permission.ManageEmployees,
 				Permission.ManageUsers,
+				Permission.ReadEmployees,
 			),
 		)
 		return {
