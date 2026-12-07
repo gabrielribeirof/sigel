@@ -11,12 +11,14 @@ import { parseDateOnly } from '../../shared/dates/date-only.js'
 import { Permission } from '../../domain/role/permission.js'
 import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import type { Authorizer } from '../../domain/auth/authorizer.js'
+import type { UserRepository } from '../../domain/user/user.repository.js'
 
 export class EmployeeController {
 	public constructor(
 		private readonly service: EmployeeService,
 		private readonly authorizer: Authorizer,
 		httpServer: HttpServer,
+		private readonly users?: UserRepository,
 	) {
 		httpServer.register('GET', '/employees', request => this.list(request))
 		httpServer.register('POST', '/employees', request => this.create(request))
@@ -33,9 +35,22 @@ export class EmployeeController {
 				Permission.ReadEmployees,
 			),
 		)
+		const employees = await this.service.findAll()
+		const emailsByEmployee = new Map<string, string[]>()
+		if (this.users) {
+			for (const user of await this.users.findAll()) {
+				if (!user.employeeId) continue
+				const list = emailsByEmployee.get(user.employeeId.value) ?? []
+				list.push(user.email)
+				emailsByEmployee.set(user.employeeId.value, list)
+			}
+		}
 		return {
 			statusCode: StatusCode.Ok,
-			body: (await this.service.findAll()).map(EmployeeMapper.toDTO),
+			body: employees.map(employee => ({
+				...EmployeeMapper.toDTO(employee),
+				userEmails: emailsByEmployee.get(employee.id.value) ?? [],
+			})),
 		}
 	}
 

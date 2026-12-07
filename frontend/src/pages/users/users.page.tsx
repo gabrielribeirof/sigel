@@ -21,7 +21,13 @@ export function UsersPage() {
   const roleNames = new Map((roles.data ?? []).map(role => [String(role.id), String(role.name)]))
   const save = useMutation({
     mutationFn: ({ id, values }: { id?: string; values: UserForm }) =>
-      id ? api.put<EntityRow>(`/users/${id}`, { ...values, employeeId: values.employeeId || null }) : api.post<EntityRow>('/users', { ...values, employeeId: values.employeeId || null }),
+      id
+        ? api.put<EntityRow>(`/users/${id}`, {
+            ...values,
+            password: values.password || undefined,
+            employeeId: values.employeeId || null,
+          })
+        : api.post<EntityRow>('/users', { ...values, employeeId: values.employeeId || null }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['users'] })
       setModalOpen(false)
@@ -59,9 +65,9 @@ export function UsersPage() {
         deleteError={deleteError}
         deletingId={remove.isPending ? remove.variables : undefined}
         description="Cadastre e gerencie os usuários do sistema."
+        isDeleteProtected={row => row.id === MASTER_USER_ID}
         isError={users.isError}
         isLoading={users.isLoading}
-        isProtected={row => row.id === MASTER_USER_ID}
         onCreate={() => open()}
         onDelete={row => {
           if (canManageUsers && window.confirm('Remover este usuário?')) {
@@ -70,7 +76,7 @@ export function UsersPage() {
           }
         }}
         onEdit={open}
-        protectedMessage="Usuário protegido"
+        protectedMessage="O usuário administrador principal não pode ser excluído."
         rows={users.data ?? []}
         title="Usuários"
       />

@@ -16,7 +16,7 @@ export class Email extends ValueObject<string> {
 	public static create(value: string): Email {
 		const normalized = value.trim().toLowerCase()
 		if (!Email.getValidator().isValid(normalized)) {
-			throw new AppError('INVALID_PARAMETERS', 'A valid user email is required')
+			throw new AppError('INVALID_PARAMETERS', 'Informe um e-mail válido.')
 		}
 		return new Email(normalized)
 	}
@@ -26,7 +26,7 @@ export class Email extends ValueObject<string> {
 	}
 
 	private static getValidator(): EmailValidator {
-		if (!Email.validator) throw new AppError('INVALID_PARAMETERS', 'Email validator is not configured')
+		if (!Email.validator) throw new AppError('INVALID_PARAMETERS', 'Validador de e-mail não configurado.')
 		return Email.validator
 	}
 }

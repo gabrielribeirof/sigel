@@ -7,6 +7,6 @@ describe('Email', () => {
 	})
 
 	it('should reject an invalid email', () => {
-		expect(() => Email.create('invalid-email')).toThrow('A valid user email is required')
+		expect(() => Email.create('invalid-email')).toThrow('Informe um e-mail válido.')
 	})
 })

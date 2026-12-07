@@ -10,7 +10,7 @@ export class PermissionRequirement {
 		private readonly permissions: readonly PermissionBit[],
 	) {
 		if (permissions.length === 0) {
-			throw new AppError('INVALID_PARAMETERS', 'At least one permission is required')
+			throw new AppError('INVALID_PARAMETERS', 'Pelo menos uma permissão é obrigatória.')
 		}
 	}
 

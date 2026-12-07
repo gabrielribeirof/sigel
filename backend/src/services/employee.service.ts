@@ -21,7 +21,7 @@ export class EmployeeService {
 
 	public async create(input: EmployeeCreateInput): Promise<Employee> {
 		if (await this.employees.findByRegistration(input.registration)) {
-			throw new ConflictError('Employee registration already exists')
+			throw new ConflictError('Matrícula de funcionário já cadastrada.')
 		}
 
 		return this.employees.save(Employee.create({
@@ -46,7 +46,7 @@ export class EmployeeService {
 
 	public async update(id: string | Identifier, input: EmployeeUpdateInput): Promise<Employee> {
 		const employee = await this.employees.findById(Identifier.from(id))
-		if (!employee) throw new NotFoundError('Employee')
+		if (!employee) throw new NotFoundError('Funcionário')
 		employee.update({
 			...input,
 			registration: input.registration === undefined ? undefined : Registration.create(input.registration),

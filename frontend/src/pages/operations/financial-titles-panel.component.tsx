@@ -134,7 +134,7 @@ export function FinancialTitlesPanel() {
         </p>
       </div>
       {message && <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-700" role="status">{message}</p>}
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <label className="block text-sm font-medium text-slate-700">
           Tipo de título
           <select
@@ -192,6 +192,7 @@ export function FinancialTitlesPanel() {
           </label>
         )}
         <ClearFiltersButton
+          className="mt-6"
           disabled={!hasFilters}
           onClick={() => {
             setType('all')

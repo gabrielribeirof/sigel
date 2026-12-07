@@ -41,7 +41,7 @@ export class ForbiddenError extends AppError {
 
 export class NotFoundError extends AppError {
 	public constructor(resource: string) {
-		super('NOT_FOUND', `${resource} not found`)
+		super('NOT_FOUND', `${resource} não encontrado.`)
 	}
 }
 

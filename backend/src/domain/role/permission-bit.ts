@@ -8,7 +8,7 @@ export class PermissionBit extends ValueObject<bigint> {
 
 	public static create(value: bigint): PermissionBit {
 		if (value <= 0n || (value & (value - 1n)) !== 0n) {
-			throw new AppError('INVALID_PARAMETERS', 'Permission bit must contain exactly one permission')
+			throw new AppError('INVALID_PARAMETERS', 'O bit de permissão deve conter exatamente uma permissão.')
 		}
 		return new PermissionBit(value)
 	}

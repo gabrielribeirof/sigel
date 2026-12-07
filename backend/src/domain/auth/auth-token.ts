@@ -32,9 +32,9 @@ export class AuthToken {
 	private _revokedAt: Date | null
 
 	private constructor(props: AuthTokenReconstitutedProps) {
-		if (!props.tokenHash.trim()) throw new AppError('INVALID_PARAMETERS', 'Token hash is required')
+		if (!props.tokenHash.trim()) throw new AppError('INVALID_PARAMETERS', 'O hash do token é obrigatório.')
 		if (props.expiresAt <= props.createdAt) {
-			throw new AppError('INVALID_PARAMETERS', 'Token expiration must be in the future')
+			throw new AppError('INVALID_PARAMETERS', 'A expiração do token deve estar no futuro.')
 		}
 		this._id = Identifier.from(props.id)
 		this._userId = Identifier.from(props.userId)

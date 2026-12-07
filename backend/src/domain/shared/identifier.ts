@@ -20,13 +20,15 @@ export class Identifier extends ValueObject<string> {
 	public static from(value: string | Identifier): Identifier {
 		if (value instanceof Identifier) return value
 		if (!Identifier.getProvider().isValid(value)) {
-			throw new AppError('INVALID_PARAMETERS', 'A valid UUIDv7 is required')
+			throw new AppError('INVALID_PARAMETERS', 'Informe um identificador válido.')
 		}
 		return new Identifier(value.toLowerCase())
 	}
 
 	private static getProvider(): IdentifierProvider {
-		if (!Identifier.provider) throw new AppError('INVALID_PARAMETERS', 'Identifier provider is not configured')
+		if (!Identifier.provider) {
+			throw new AppError('INVALID_PARAMETERS', 'Provedor de identificadores não configurado.')
+		}
 		return Identifier.provider
 	}
 }

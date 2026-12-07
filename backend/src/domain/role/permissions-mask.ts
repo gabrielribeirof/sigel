@@ -7,7 +7,9 @@ export class PermissionsMask extends ValueObject<bigint> {
 	}
 
 	public static create(value: bigint = 0n): PermissionsMask {
-		if (value < 0n) throw new AppError('INVALID_PARAMETERS', 'Role permissions mask cannot be negative')
+		if (value < 0n) {
+			throw new AppError('INVALID_PARAMETERS', 'A máscara de permissões do perfil não pode ser negativa.')
+		}
 		return new PermissionsMask(value)
 	}
 

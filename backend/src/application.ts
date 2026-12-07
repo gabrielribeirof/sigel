@@ -72,7 +72,7 @@ export class Application {
 		new HealthController(this.httpServer)
 		new AuthController(authService, this.httpServer)
 		new UserController(userService, authorizationService, this.httpServer)
-		new EmployeeController(employeeService, authorizationService, this.httpServer)
+		new EmployeeController(employeeService, authorizationService, this.httpServer, users)
 		new RoleController(roleService, authorizationService, this.httpServer)
 		new PartyController(
 			new PartyService(TypeORMDataSource.getRepository(CustomerTypeormEntity), 'customer'),

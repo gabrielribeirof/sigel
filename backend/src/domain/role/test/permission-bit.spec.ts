@@ -6,6 +6,6 @@ describe('PermissionBit', () => {
 	})
 
 	it.each([0n, 3n, 6n])('should reject values that are not a single bit: %j', (value) => {
-		expect(() => PermissionBit.create(value)).toThrow('Permission bit must contain exactly one permission')
+		expect(() => PermissionBit.create(value)).toThrow('O bit de permissão deve conter exatamente uma permissão.')
 	})
 })

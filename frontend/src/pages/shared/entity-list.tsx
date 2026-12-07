@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   flexRender,
@@ -36,11 +36,13 @@ type EntityListProps = {
   onEdit: (row: EntityRow) => void
   onDelete: (row: EntityRow) => void
   isProtected?: (row: EntityRow) => boolean
+  isDeleteProtected?: (row: EntityRow) => boolean
   protectedMessage?: string
   canCreate?: boolean
   canEdit?: boolean
   canDelete?: boolean
   noPermissionMessage?: string
+  renderExpandedRow?: (row: EntityRow) => ReactNode
 }
 
 export function EntityList({
@@ -57,11 +59,13 @@ export function EntityList({
   onEdit,
   onDelete,
   isProtected = () => false,
+  isDeleteProtected = () => false,
   protectedMessage,
   canCreate = true,
   canEdit = true,
   canDelete = true,
   noPermissionMessage = DEFAULT_NO_PERMISSION_MESSAGE,
+  renderExpandedRow,
 }: EntityListProps) {
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<SortingState>([])
@@ -163,46 +167,57 @@ export function EntityList({
               </thead>
               <tbody>
                 {table.getRowModel().rows.map(row => {
-                  const protectedRow = isProtected(row.original)
+                  const editProtected = isProtected(row.original)
+                  const deleteProtected = editProtected || isDeleteProtected(row.original)
                   const id = String(row.original.id)
+                  const expandedContent = renderExpandedRow?.(row.original)
                   return (
-                    <tr className="border-t border-slate-100" key={row.id}>
-                      {row.getVisibleCells().map(cell => (
-                        <td className="px-4 py-3" key={cell.id}>
-                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    <Fragment key={row.id}>
+                      <tr className="border-t border-slate-100">
+                        {row.getVisibleCells().map(cell => (
+                          <td className="px-4 py-3" key={cell.id}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </td>
+                        ))}
+                        <td className="sticky right-0 z-10 min-w-36 whitespace-nowrap border-l border-slate-100 bg-white px-4 py-3 text-right">
+                          <div className="flex justify-end gap-3">
+                            <Tooltip
+                              align="end"
+                              content={!canEdit ? noPermissionMessage : editProtected ? protectedMessage : undefined}
+                            >
+                              <button
+                                className="text-violet-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                                disabled={editProtected || !canEdit}
+                                onClick={() => onEdit(row.original)}
+                                type="button"
+                              >
+                                Editar
+                              </button>
+                            </Tooltip>
+                            <Tooltip
+                              align="end"
+                              content={!canDelete ? noPermissionMessage : deleteProtected ? protectedMessage : undefined}
+                            >
+                              <button
+                                className="text-rose-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                                disabled={deleteProtected || !canDelete || deletingId === id}
+                                onClick={() => onDelete(row.original)}
+                                type="button"
+                              >
+                                {deletingId === id ? 'Excluindo...' : 'Excluir'}
+                              </button>
+                            </Tooltip>
+                          </div>
                         </td>
-                      ))}
-                      <td className="sticky right-0 z-10 min-w-36 whitespace-nowrap border-l border-slate-100 bg-white px-4 py-3 text-right">
-                        <div className="flex justify-end gap-3">
-                          <Tooltip
-                            align="end"
-                            content={!canEdit ? noPermissionMessage : protectedRow ? protectedMessage : undefined}
-                          >
-                            <button
-                              className="text-violet-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
-                              disabled={protectedRow || !canEdit}
-                              onClick={() => onEdit(row.original)}
-                              type="button"
-                            >
-                              Editar
-                            </button>
-                          </Tooltip>
-                          <Tooltip
-                            align="end"
-                            content={!canDelete ? noPermissionMessage : protectedRow ? protectedMessage : undefined}
-                          >
-                            <button
-                              className="text-rose-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
-                              disabled={protectedRow || !canDelete || deletingId === id}
-                              onClick={() => onDelete(row.original)}
-                              type="button"
-                            >
-                              {deletingId === id ? 'Excluindo...' : 'Excluir'}
-                            </button>
-                          </Tooltip>
-                        </div>
-                      </td>
-                    </tr>
+                      </tr>
+                      {expandedContent && (
+                        <tr className="border-t border-slate-200 bg-slate-50/80">
+                          <td className="p-4" colSpan={row.getVisibleCells().length + 1}>
+                            {expandedContent}
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   )
                 })}
               </tbody>

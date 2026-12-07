@@ -49,13 +49,13 @@ describe('UserService', () => {
 			password: 'password',
 			roleId: role.id,
 			employeeId: null,
-		})).rejects.toThrow('User email already exists')
+		})).rejects.toThrow('E-mail de usuário já cadastrado.')
 		await expect(sut.create({
 			email: 'other@example.com',
 			password: 'password',
 			roleId: '01900000-0000-7000-8000-000000000099',
 			employeeId: null,
-		})).rejects.toThrow('Role not found')
+		})).rejects.toThrow('Perfil de acesso não encontrado.')
 		expect(await sut.authenticate('admin@example.com', 'wrong')).toBeNull()
 	})
 
@@ -87,10 +87,12 @@ describe('UserService', () => {
 		})
 		await users.save(master)
 
+		const updatedMaster = await sut.update(MASTER_USER_ID, { employeeId: '01900000-0000-7000-8000-000000000044' })
+		expect(updatedMaster.employeeId?.value).toBe('01900000-0000-7000-8000-000000000044')
 		await expect(sut.update(MASTER_USER_ID, { active: false })).rejects.toMatchObject({ statusCode: 409 })
 		await expect(sut.delete(MASTER_USER_ID)).rejects.toMatchObject({ statusCode: 409 })
 		await expect(sut.update('01900000-0000-7000-8000-000000000099', { active: false }))
-			.rejects.toThrow('User not found')
+			.rejects.toThrow('Usuário não encontrado.')
 
 		const user = await sut.create({
 			email: 'op@example.com',
@@ -101,7 +103,7 @@ describe('UserService', () => {
 		expect(await sut.findAll()).toHaveLength(2)
 
 		await expect(sut.update(user.id, { roleId: '01900000-0000-7000-8000-000000000099' }))
-			.rejects.toThrow('Role not found')
+			.rejects.toThrow('Perfil de acesso não encontrado.')
 
 		const token = AuthToken.create({
 			userId: user.id,

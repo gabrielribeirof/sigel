@@ -46,6 +46,9 @@ const reportHeaders: Record<string, string> = {
   category: 'Categoria',
   quantity: 'Quantidade',
   daily_rate_total: 'Valor total das diárias',
+  name: 'Promoção',
+  start_date: 'Data inicial',
+  end_date: 'Data final',
   achievement_percent: 'Meta atingida',
   discount_percent: 'Desconto',
   rental_count: 'Locações',
@@ -173,7 +176,9 @@ export function OperationsPage() {
     if (value == null) return 'N/D'
     if (key === 'month') return formatMonth(value)
     if (key === 'status') return formatOperationStatus(String(value))
-    if (key === 'requested_at' || key === 'registered_at') return formatDate(value)
+    if (key === 'requested_at' || key === 'registered_at' || key === 'start_date' || key === 'end_date') {
+      return formatDate(value)
+    }
     if (key === 'eventDate' || key === 'warrantyExpiresOn' || key === 'returnDate') return formatDate(value)
     if (key === 'total' || key === 'daily_rate_total') return formatCurrencyBRL(String(value))
     if (key === 'discount_percent' || key === 'achievement_percent') {
@@ -759,7 +764,7 @@ export function OperationsPage() {
       {tab === 'reports' && canReadReports && (
         <div className="card space-y-4 p-5">
           <h2 className="text-lg font-semibold">Relatórios</h2>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <label className="block text-sm font-medium text-slate-700">
               Relatório
               <select
@@ -814,6 +819,7 @@ export function OperationsPage() {
               </label>
             )}
             <ClearFiltersButton
+              className="mt-6"
               disabled={!month && !status && !historyEquipmentId}
               onClick={() => {
                 setMonth('')
@@ -832,24 +838,29 @@ export function OperationsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    {Object.keys(reportData.data?.[0] ?? {}).map(key => (
-                      <th className="whitespace-nowrap px-4 py-3 font-semibold" key={key}>{reportHeaders[key] ?? key}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {(reportData.data ?? []).map((row, index) => (
-                    <tr className="border-t border-slate-100" key={index}>
-                      {Object.keys(row).map(key => (
-                        <td className="px-4 py-3" key={key}>{reportValue(key, row[key])}</td>
+              {(() => {
+                const columns = Object.keys(reportData.data?.[0] ?? {}).filter(key => key !== 'id')
+                return (
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        {columns.map(key => (
+                          <th className="whitespace-nowrap px-4 py-3 font-semibold" key={key}>{reportHeaders[key] ?? key}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(reportData.data ?? []).map((row, index) => (
+                        <tr className="border-t border-slate-100" key={index}>
+                          {columns.map(key => (
+                            <td className="px-4 py-3" key={key}>{reportValue(key, row[key])}</td>
+                          ))}
+                        </tr>
                       ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    </tbody>
+                  </table>
+                )
+              })()}
               {!reportData.data?.length && (
                 <p className="p-5 text-slate-500">Nenhum dado para os filtros selecionados.</p>
               )}

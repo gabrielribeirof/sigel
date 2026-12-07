@@ -29,5 +29,5 @@ export function formatDateOnly(value: Date): string {
 }
 
 function invalidDate(): AppError {
-	return new AppError('INVALID_PARAMETERS', 'Informe uma data válida no formato YYYY-MM-DD.')
+	return new AppError('INVALID_PARAMETERS', 'Informe uma data válida no formato AAAA-MM-DD.')
 }

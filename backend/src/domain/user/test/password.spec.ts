@@ -25,7 +25,7 @@ describe('Password', () => {
 	})
 
 	it('should reject missing plaintext and hashes', async () => {
-		await expect(Password.create('', hasher)).rejects.toThrow('User password is required')
-		expect(() => Password.fromHash('')).toThrow('User password hash is required')
+		await expect(Password.create('', hasher)).rejects.toThrow('A senha do usuário é obrigatória.')
+		expect(() => Password.fromHash('')).toThrow('O hash da senha do usuário é obrigatório.')
 	})
 })

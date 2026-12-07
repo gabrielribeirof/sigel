@@ -25,7 +25,7 @@ export class RoleService {
 
 	public async update(id: string | Identifier, name: string, permissionsMask: bigint): Promise<Role> {
 		const role = await this.roles.findById(Identifier.from(id))
-		if (!role) throw new NotFoundError('Role')
+		if (!role) throw new NotFoundError('Perfil de acesso')
 		role.rename(name)
 		role.setPermissions(permissionsMask)
 		return this.roles.save(role)
@@ -33,7 +33,7 @@ export class RoleService {
 
 	public async grant(id: string | Identifier, permission: PermissionBit): Promise<Role> {
 		const role = await this.roles.findById(Identifier.from(id))
-		if (!role) throw new NotFoundError('Role')
+		if (!role) throw new NotFoundError('Perfil de acesso')
 		role.grant(permission)
 		return this.roles.save(role)
 	}

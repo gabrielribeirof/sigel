@@ -32,11 +32,11 @@ describe('AuthToken', () => {
 		expect(() => AuthToken.reconstitute({
 			...base,
 			tokenHash: ' ',
-		})).toThrow('Token hash is required')
+		})).toThrow('O hash do token é obrigatório.')
 		expect(() => AuthToken.reconstitute({
 			...base,
 			tokenHash: 'hash',
 			expiresAt: base.createdAt,
-		})).toThrow('Token expiration must be in the future')
+		})).toThrow('A expiração do token deve estar no futuro.')
 	})
 })

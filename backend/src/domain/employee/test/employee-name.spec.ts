@@ -6,6 +6,6 @@ describe('EmployeeName', () => {
 	})
 
 	it.each(['', '   ', '\t'])('should reject an empty name: %j', (value) => {
-		expect(() => EmployeeName.create(value)).toThrow('Employee name is required')
+		expect(() => EmployeeName.create(value)).toThrow('O nome do funcionário é obrigatório.')
 	})
 })

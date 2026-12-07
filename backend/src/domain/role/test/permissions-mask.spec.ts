@@ -12,6 +12,6 @@ describe('PermissionsMask', () => {
 	})
 
 	it('should reject a negative mask', () => {
-		expect(() => PermissionsMask.create(-1n)).toThrow('Role permissions mask cannot be negative')
+		expect(() => PermissionsMask.create(-1n)).toThrow('A máscara de permissões do perfil não pode ser negativa.')
 	})
 })

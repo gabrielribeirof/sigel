@@ -170,7 +170,7 @@ export class OperationsController {
 						'SELECT id FROM equipments WHERE id = $1',
 						[item.equipmentId],
 					)
-					if (!equipment.length) throw new Error('Equipamento não encontrado.')
+					if (!equipment.length) throw new AppError('INVALID_PARAMETERS', 'Equipamento não encontrado.')
 					await manager.query(
 						`INSERT INTO acquisition_request_items
 							(id, request_id, equipment_id, quantity)
@@ -194,7 +194,7 @@ export class OperationsController {
 					body: { message: error.message },
 				}
 			}
-			return this.bad(error instanceof Error ? error.message : 'Não foi possível registrar a solicitação.')
+			return this.bad('Não foi possível registrar a solicitação.')
 		}
 	}
 
@@ -390,11 +390,13 @@ export class OperationsController {
 					FROM equipments WHERE id = $1 FOR UPDATE`,
 					[equipmentId],
 				)
-				if (!equipment.length) throw new Error('Equipamento não encontrado.')
+				if (!equipment.length) throw new AppError('INVALID_PARAMETERS', 'Equipamento não encontrado.')
 				const suppliers = supplierId
 					? await manager.query('SELECT id, name FROM suppliers WHERE id = $1', [supplierId])
 					: []
-				if (supplierId && !suppliers.length) throw new Error('Fornecedor não encontrado.')
+				if (supplierId && !suppliers.length) {
+					throw new AppError('INVALID_PARAMETERS', 'Fornecedor não encontrado.')
+				}
 				for (const allocation of allocations) {
 					const requestItem = await manager.query(
 						`SELECT i.id, i.equipment_id, i.quantity, i.fulfilled_quantity, r.status
@@ -414,7 +416,8 @@ export class OperationsController {
 						|| requestItemData.equipment_id !== equipmentId
 						|| exceedsRemaining
 					) {
-						throw new Error(
+						throw new AppError(
+							'INVALID_PARAMETERS',
 							'A solicitação não está aprovada, não corresponde ao equipamento '
 							+ 'ou excede o saldo pendente.',
 						)
@@ -471,7 +474,10 @@ export class OperationsController {
 						status: string
 					}>
 					if (units.length !== quantity) {
-						throw new Error('A quantidade disponível ou aguardando manutenção é insuficiente.')
+						throw new AppError(
+							'INVALID_PARAMETERS',
+							'A quantidade disponível ou aguardando manutenção é insuficiente.',
+						)
 					}
 					for (const unit of units) {
 						await manager.query(
@@ -493,7 +499,7 @@ export class OperationsController {
 						[equipmentId, quantity],
 					) as Array<{ id: string }>
 					if (units.length !== quantity) {
-						throw new Error('A quantidade em manutenção externa é insuficiente.')
+						throw new AppError('INVALID_PARAMETERS', 'A quantidade em manutenção externa é insuficiente.')
 					}
 					const status = body.returnCondition === 'danificado' ? 'manutencao' : 'disponivel'
 					for (const unit of units) {
@@ -541,7 +547,7 @@ export class OperationsController {
 					body: { message: error.message },
 				}
 			}
-			return this.bad(error instanceof Error ? error.message : 'Falha ao registrar entrada.')
+			return this.bad('Falha ao registrar entrada.')
 		}
 	}
 

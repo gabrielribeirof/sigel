@@ -30,7 +30,7 @@ export class Role {
 	private _updatedAt: Date
 
 	private constructor(props: RoleReconstitutedProps) {
-		if (!props.name.trim()) throw new AppError('INVALID_PARAMETERS', 'Role name is required')
+		if (!props.name.trim()) throw new AppError('INVALID_PARAMETERS', 'O nome do perfil é obrigatório.')
 		this._id = Identifier.from(props.id)
 		this._name = props.name.trim()
 		this._permissionsMask = props.permissionsMask
@@ -75,7 +75,7 @@ export class Role {
 
 	public rename(name: string): void {
 		this.ensureMutable()
-		if (!name.trim()) throw new AppError('INVALID_PARAMETERS', 'Role name is required')
+		if (!name.trim()) throw new AppError('INVALID_PARAMETERS', 'O nome do perfil é obrigatório.')
 		this._name = name.trim()
 		this._updatedAt = new Date()
 	}

@@ -62,8 +62,8 @@ describe('EmployeeService', () => {
 			userId: null,
 		}
 		await sut.create(input)
-		await expect(sut.create(input)).rejects.toThrow('Employee registration already exists')
+		await expect(sut.create(input)).rejects.toThrow('Matrícula de funcionário já cadastrada.')
 		await expect(sut.update('01900000-0000-7000-8000-000000000099', { name: 'Nobody' }))
-			.rejects.toThrow('Employee not found')
+			.rejects.toThrow('Funcionário não encontrado.')
 	})
 })

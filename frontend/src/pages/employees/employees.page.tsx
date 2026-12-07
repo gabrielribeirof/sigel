@@ -8,6 +8,10 @@ import { usePermissions } from '../../shared/auth/use-permissions'
 import { EntityList, type EntityColumn, type EntityRow } from '../shared/entity-list'
 import { EmployeeFormModal, type EmployeeForm } from './employee-form-modal.component'
 
+type EmployeeRecord = EntityRow & {
+  userEmails?: string[]
+}
+
 export function EmployeesPage() {
   const queryClient = useQueryClient()
   const { can } = usePermissions()
@@ -15,7 +19,14 @@ export function EmployeesPage() {
   const [editing, setEditing] = useState<EntityRow | null>(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
-  const employees = useQuery({ queryKey: ['employees'], queryFn: () => api.get<EntityRow[]>('/employees') })
+  const employees = useQuery({ queryKey: ['employees'], queryFn: () => api.get<EmployeeRecord[]>('/employees') })
+  const emailsByEmployeeId = new Map(
+    (employees.data ?? []).map(employee => [String(employee.id), employee.userEmails ?? []]),
+  )
+  const rows: EntityRow[] = (employees.data ?? []).map(({ userEmails, ...employee }) => ({
+    ...employee,
+    userEmails: (userEmails ?? []).join(', '),
+  }))
   const save = useMutation({
     mutationFn: ({ id, values }: { id?: string; values: EmployeeForm }) =>
       id ? api.put<EntityRow>(`/employees/${id}`, { ...values, terminationDate: values.terminationDate || null }) : api.post<EntityRow>('/employees', { ...values, terminationDate: values.terminationDate || null }),
@@ -45,6 +56,27 @@ export function EmployeesPage() {
       accessor: row => row.admissionDate,
       cell: row => formatDate(row.admissionDate),
     },
+    {
+      id: 'users',
+      header: 'Usuários',
+      accessor: row => row.userEmails ?? '',
+      cell: row => {
+        const emails = emailsByEmployeeId.get(String(row.id)) ?? []
+        if (!emails.length) return null
+        return (
+          <div className="flex max-w-md flex-wrap gap-2">
+            {emails.map(email => (
+              <span
+                className="max-w-full whitespace-normal break-words rounded-full bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700"
+                key={email}
+              >
+                {email}
+              </span>
+            ))}
+          </div>
+        )
+      },
+    },
   ]
   return (
     <>
@@ -67,7 +99,7 @@ export function EmployeesPage() {
           }
         }}
         onEdit={open}
-        rows={employees.data ?? []}
+        rows={rows}
         title="Funcionários"
       />
       {modalOpen && <EmployeeFormModal editing={editing} onClose={() => setModalOpen(false)} onSave={async values => { await save.mutateAsync({ id: editing?.id ? String(editing.id) : undefined, values }) }} />}

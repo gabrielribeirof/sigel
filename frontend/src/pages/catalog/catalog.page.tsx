@@ -209,18 +209,22 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
       id: 'units',
       header: 'Unidades',
       accessor: row => String(row.totalUnits ?? 0),
-      cell: row => (
-        <button
-          className="text-violet-700 hover:underline"
-          onClick={() => {
-            setUnitManagerId(String(row.id))
-            setUnitError('')
-          }}
-          type="button"
-        >
-          Gerenciar ({String(row.totalUnits ?? 0)})
-        </button>
-      ),
+      cell: row => {
+        const rowId = String(row.id)
+        const isOpen = unitManagerId === rowId
+        return (
+          <button
+            className="whitespace-nowrap text-violet-700 hover:underline"
+            onClick={() => {
+              setUnitManagerId(isOpen ? '' : rowId)
+              setUnitError('')
+            }}
+            type="button"
+          >
+            {isOpen ? 'Fechar gerenciamento' : `Gerenciar (${String(row.totalUnits ?? 0)})`}
+          </button>
+        )
+      },
     })
   }
   const rows: EntityRow[] = (records.data ?? []).map(record => {
@@ -280,6 +284,97 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
           const record = records.data?.find(item => item.id === row.id)
           if (record) open(record)
         }}
+        renderExpandedRow={
+          kind === 'equipments'
+            ? row => {
+                if (String(row.id) !== unitManagerId) return null
+                return (
+                  <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+                      <div>
+                        <h2 className="font-semibold text-slate-900">
+                          Unidades de {String(row.name ?? 'equipamento')}
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Os códigos das unidades são gerados automaticamente e seus estados são controlados pelos fluxos.
+                        </p>
+                      </div>
+                      <button
+                        className="button-secondary"
+                        onClick={() => setUnitManagerId('')}
+                        type="button"
+                      >
+                        Fechar gerenciamento
+                      </button>
+                    </div>
+                    {unitError && (
+                      <p className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">
+                        {unitError}
+                      </p>
+                    )}
+                    {equipmentUnits.isLoading ? (
+                      <p className="p-4 text-slate-500">Carregando unidades...</p>
+                    ) : equipmentUnits.isError ? (
+                      <p className="p-4 text-rose-600">Não foi possível carregar as unidades.</p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                          <thead className="bg-slate-50 text-slate-500">
+                            <tr>
+                              <th className="px-4 py-3">Código da unidade</th>
+                              <th className="px-4 py-3">Situação</th>
+                              <th className="px-4 py-3 text-right">Ação</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(equipmentUnits.data ?? []).map(unit => {
+                              const canWriteOff = ['novo', 'disponivel', 'manutencao'].includes(unit.status)
+                              const tooltip = !user?.hasActiveEmployee
+                                ? 'A baixa exige um usuário vinculado a um funcionário ativo.'
+                                : !canWriteOff
+                                  ? 'Somente unidades disponíveis ou aguardando manutenção podem ser baixadas.'
+                                  : undefined
+                              return (
+                                <tr className="border-t border-slate-100" key={unit.id}>
+                                  <td className="px-4 py-3 font-mono">{unit.code}</td>
+                                  <td className="px-4 py-3">{formatEquipmentStatus(unit.status)}</td>
+                                  <td className="px-4 py-3 text-right">
+                                    <Tooltip align="end" content={tooltip}>
+                                      <button
+                                        className="text-rose-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                                        disabled={!canWriteOff || !user?.hasActiveEmployee || writeOff.isPending}
+                                        onClick={() => {
+                                          if (window.confirm(`Dar baixa permanente na unidade ${unit.code}?`)) {
+                                            writeOff.mutate({ unitId: unit.id, equipmentId: unitManagerId })
+                                          }
+                                        }}
+                                        type="button"
+                                      >
+                                        {writeOff.isPending && writeOff.variables?.unitId === unit.id
+                                          ? 'Baixando...'
+                                          : 'Dar baixa'}
+                                      </button>
+                                    </Tooltip>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                            {!equipmentUnits.data?.length && (
+                              <tr>
+                                <td className="px-4 py-5 text-slate-500" colSpan={3}>
+                                  Nenhuma unidade cadastrada.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )
+              }
+            : undefined
+        }
         rows={rows}
         title={config.title}
       />
@@ -401,78 +496,6 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
             </button>
           )}
         </FormModal>
-      )}
-      {kind === 'equipments' && unitManagerId && (
-        <section className="card overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
-            <div>
-              <h2 className="font-semibold text-slate-900">
-                Unidades de {String(records.data?.find(record => record.id === unitManagerId)?.name ?? 'equipamento')}
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Os códigos das unidades são gerados automaticamente e seus estados são controlados pelos fluxos.
-              </p>
-            </div>
-            <button className="button-secondary" onClick={() => setUnitManagerId('')} type="button">
-              Fechar
-            </button>
-          </div>
-          {unitError && <p className="border-b border-rose-100 bg-rose-50 p-4 text-sm text-rose-700">{unitError}</p>}
-          {equipmentUnits.isLoading ? (
-            <p className="p-5 text-slate-500">Carregando unidades...</p>
-          ) : equipmentUnits.isError ? (
-            <p className="p-5 text-rose-600">Não foi possível carregar as unidades.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Código da unidade</th>
-                    <th className="px-4 py-3">Situação</th>
-                    <th className="px-4 py-3 text-right">Ação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(equipmentUnits.data ?? []).map(unit => {
-                    const canWriteOff = ['novo', 'disponivel', 'manutencao'].includes(unit.status)
-                    const tooltip = !user?.hasActiveEmployee
-                      ? 'A baixa exige um usuário vinculado a um funcionário ativo.'
-                      : !canWriteOff
-                        ? 'Somente unidades disponíveis ou aguardando manutenção podem ser baixadas.'
-                        : undefined
-                    return (
-                      <tr className="border-t border-slate-100" key={unit.id}>
-                        <td className="px-4 py-3 font-mono">{unit.code}</td>
-                        <td className="px-4 py-3">{formatEquipmentStatus(unit.status)}</td>
-                        <td className="px-4 py-3 text-right">
-                          <Tooltip align="end" content={tooltip}>
-                            <button
-                              className="text-rose-700 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
-                              disabled={!canWriteOff || !user?.hasActiveEmployee || writeOff.isPending}
-                              onClick={() => {
-                                if (window.confirm(`Dar baixa permanente na unidade ${unit.code}?`)) {
-                                  writeOff.mutate({ unitId: unit.id, equipmentId: unitManagerId })
-                                }
-                              }}
-                              type="button"
-                            >
-                              {writeOff.isPending && writeOff.variables?.unitId === unit.id
-                                ? 'Baixando...'
-                                : 'Dar baixa'}
-                            </button>
-                          </Tooltip>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  {!equipmentUnits.data?.length && (
-                    <tr><td className="px-4 py-5 text-slate-500" colSpan={3}>Nenhuma unidade cadastrada.</td></tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
       )}
     </>
   )

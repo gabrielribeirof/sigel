@@ -15,6 +15,6 @@ describe('Identifier', () => {
 	})
 
 	it('should reject invalid identifiers', () => {
-		expect(() => Identifier.from('not-an-identifier')).toThrow('A valid UUIDv7 is required')
+		expect(() => Identifier.from('not-an-identifier')).toThrow('Informe um identificador válido.')
 	})
 })

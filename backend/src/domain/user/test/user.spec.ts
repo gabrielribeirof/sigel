@@ -47,7 +47,7 @@ describe('User', () => {
 			password: Password.fromHash('hash'),
 			roleId,
 			employeeId: null,
-		})).toThrow('A valid user email is required')
+		})).toThrow('Informe um e-mail válido.')
 		expect(() => User.reconstitute({
 			id: roleId,
 			email: 'valid@example.com',
@@ -57,6 +57,6 @@ describe('User', () => {
 			active: true,
 			createdAt: new Date(),
 			updatedAt: new Date(),
-		})).toThrow('User role is required')
+		})).toThrow('O perfil do usuário é obrigatório.')
 	})
 })

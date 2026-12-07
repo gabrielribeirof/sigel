@@ -14,6 +14,7 @@ import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
 import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import { requireActiveEmployee } from '../../services/employee-actor.js'
+import { AppError } from '../../shared/errors/app.error.js'
 
 type RecordData = Record<string, unknown>
 type CatalogEntity = CategoryTypeormEntity | EquipmentTypeormEntity | PromotionTypeormEntity
@@ -55,16 +56,27 @@ const catalogReadPermission: Record<keyof typeof fields, PermissionRequirement> 
 const UUID_PATTERN
 	= /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
+const fieldLabels: Record<string, string> = {
+	name: 'nome',
+	code: 'código',
+	categoryId: 'categoria',
+	dailyRate: 'diária',
+	startDate: 'data inicial',
+	endDate: 'data final',
+	discountPercent: 'desconto',
+	rentalTarget: 'meta de locações',
+}
+
 function payload(value: unknown, keys: readonly string[]): RecordData {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) {
-		throw new Error('Informe os dados do cadastro.')
+		throw new AppError('INVALID_PARAMETERS', 'Informe os dados do cadastro.')
 	}
 	return Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key)))
 }
 
 function required(data: RecordData, key: string): void {
 	if (data[key] === undefined || data[key] === null || String(data[key]).trim() === '') {
-		throw new Error(`Campo obrigatório: ${key}`)
+		throw new AppError('INVALID_PARAMETERS', `Campo obrigatório: ${fieldLabels[key] ?? key}.`)
 	}
 }
 
@@ -259,7 +271,10 @@ export class CatalogController {
 				&& !Array.isArray(req.body)
 				&& Object.hasOwn(req.body, 'status')
 			) {
-				throw new Error('A situação do equipamento é atualizada apenas pelos fluxos de estoque e locação.')
+				throw new AppError(
+					'INVALID_PARAMETERS',
+					'A situação do equipamento é atualizada apenas pelos fluxos de estoque e locação.',
+				)
 			}
 			const data = payload(req.body, fields[name])
 			const id = req.params.id ?? randomUUID()
@@ -291,11 +306,11 @@ export class CatalogController {
 					data.dailyRate !== undefined
 					&& (!Number.isFinite(Number(data.dailyRate)) || Number(data.dailyRate) < 0)
 				) {
-					throw new Error('Diária inválida')
+					throw new AppError('INVALID_PARAMETERS', 'Diária inválida')
 				}
 				const categoryId = String(data.categoryId ?? existingData.categoryId)
 				if (!await this.categories.findOneBy({ id: categoryId })) {
-					throw new Error('Categoria não encontrada')
+					throw new AppError('INVALID_PARAMETERS', 'Categoria não encontrada')
 				}
 			}
 			if (name === 'promotions') {
@@ -311,33 +326,33 @@ export class CatalogController {
 					return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
 				}
 				if (!validDate(start) || !validDate(end)) {
-					throw new Error('Informe datas válidas.')
+					throw new AppError('INVALID_PARAMETERS', 'Informe datas válidas.')
 				}
 				if (end < start) {
-					throw new Error('Data final anterior à inicial')
+					throw new AppError('INVALID_PARAMETERS', 'Data final anterior à inicial')
 				}
 				if (
 					Number(v.discountPercent) < 0
 					|| Number(v.discountPercent) > 100
 					|| !Number.isFinite(Number(v.discountPercent))
 				) {
-					throw new Error('Desconto deve estar entre 0 e 100')
+					throw new AppError('INVALID_PARAMETERS', 'Desconto deve estar entre 0 e 100')
 				}
 				if (!Number.isInteger(Number(v.rentalTarget)) || Number(v.rentalTarget) <= 0) {
-					throw new Error('Meta inválida')
+					throw new AppError('INVALID_PARAMETERS', 'Meta inválida')
 				}
 			}
 			let row: CatalogEntity
 			if (name === 'promotions') {
 				const ids = (req.body as RecordData).equipmentIds ?? []
 				if (!Array.isArray(ids) || ids.some(x => typeof x !== 'string')) {
-					throw new Error('Equipamentos inválidos')
+					throw new AppError('INVALID_PARAMETERS', 'Equipamentos inválidos')
 				}
 				const unique = [...new Set(ids as string[])]
 				row = await TypeORMDataSource.transaction(async (manager) => {
 					for (const equipmentId of unique) {
 						if (!await manager.getRepository(EquipmentTypeormEntity).findOneBy({ id: equipmentId })) {
-							throw new Error('Equipamento inexistente')
+							throw new AppError('INVALID_PARAMETERS', 'Equipamento inexistente')
 						}
 					}
 					const saved = await manager.getRepository(PromotionTypeormEntity).save({
@@ -389,9 +404,26 @@ export class CatalogController {
 			}
 		}
 		catch (error) {
+			if (error instanceof AppError) {
+				return {
+					statusCode: error.statusCode,
+					body: { message: error.message },
+				}
+			}
+			const dbError = error as {
+				driverError?: { code?: string }
+				code?: string
+			}
+			const dbCode = dbError?.driverError?.code ?? dbError?.code
+			if (dbCode === '23505') {
+				return {
+					statusCode: 409,
+					body: { message: 'Já existe um registro cadastrado com esses dados.' },
+				}
+			}
 			return {
 				statusCode: StatusCode.BadRequest,
-				body: { message: error instanceof Error ? error.message : 'Dados inválidos' },
+				body: { message: 'Dados inválidos.' },
 			}
 		}
 	}

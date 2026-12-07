@@ -56,7 +56,7 @@ export class Employee {
 
 	private constructor(props: EmployeeReconstitutedProps) {
 		if (props.terminationDate && props.terminationDate < props.admissionDate) {
-			throw new AppError('INVALID_PARAMETERS', 'Termination date cannot precede admission date')
+			throw new AppError('INVALID_PARAMETERS', 'A data de demissão não pode ser anterior à data de admissão.')
 		}
 		this._id = Identifier.from(props.id)
 		this._registration = props.registration
@@ -128,7 +128,7 @@ export class Employee {
 		const admissionDate = props.admissionDate ?? this._admissionDate
 		const terminationDate = props.terminationDate === undefined ? this._terminationDate : props.terminationDate
 		if (terminationDate && terminationDate < admissionDate) {
-			throw new AppError('INVALID_PARAMETERS', 'Termination date cannot precede admission date')
+			throw new AppError('INVALID_PARAMETERS', 'A data de demissão não pode ser anterior à data de admissão.')
 		}
 		if (props.registration !== undefined) this._registration = props.registration
 		if (props.name !== undefined) this._name = props.name

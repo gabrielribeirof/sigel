@@ -8,7 +8,7 @@ export class EmployeeName extends ValueObject<string> {
 
 	public static create(value: string): EmployeeName {
 		const normalized = value.trim()
-		if (!normalized) throw new AppError('INVALID_PARAMETERS', 'Employee name is required')
+		if (!normalized) throw new AppError('INVALID_PARAMETERS', 'O nome do funcionário é obrigatório.')
 		return new EmployeeName(normalized)
 	}
 }

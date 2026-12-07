@@ -49,7 +49,7 @@ export class User {
 	private _updatedAt: Date
 
 	private constructor(props: UserReconstitutedProps) {
-		if (!props.roleId) throw new AppError('INVALID_PARAMETERS', 'User role is required')
+		if (!props.roleId) throw new AppError('INVALID_PARAMETERS', 'O perfil do usuário é obrigatório.')
 		this._id = Identifier.from(props.id)
 		this._email = Email.create(props.email)
 		this._password = props.password

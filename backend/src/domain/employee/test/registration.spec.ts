@@ -6,6 +6,6 @@ describe('Registration', () => {
 	})
 
 	it.each(['', '   ', '\t'])('should reject an empty registration: %j', (value) => {
-		expect(() => Registration.create(value)).toThrow('Employee registration is required')
+		expect(() => Registration.create(value)).toThrow('A matrícula do funcionário é obrigatória.')
 	})
 })

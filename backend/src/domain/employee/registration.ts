@@ -8,7 +8,7 @@ export class Registration extends ValueObject<string> {
 
 	public static create(value: string): Registration {
 		const normalized = value.trim()
-		if (!normalized) throw new AppError('INVALID_PARAMETERS', 'Employee registration is required')
+		if (!normalized) throw new AppError('INVALID_PARAMETERS', 'A matrícula do funcionário é obrigatória.')
 		return new Registration(normalized)
 	}
 }

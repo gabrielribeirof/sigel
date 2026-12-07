@@ -13,7 +13,7 @@ const ARGON2_OPTIONS: HashOptions = {
 export class Argon2PasswordHasher implements PasswordHasher {
 	public hash(password: string): Promise<string> {
 		if (password.length < 8) {
-			throw new AppError('INVALID_PARAMETERS', 'Password must contain at least 8 characters')
+			throw new AppError('INVALID_PARAMETERS', 'A senha deve conter pelo menos 8 caracteres.')
 		}
 		return argon2.hash(password, ARGON2_OPTIONS)
 	}

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { v7 as randomUUID } from 'uuid'
 import { EnvConfig } from '../config/env/env.config.js'
 import { VineEnvValidator } from '../config/env/vine.env-validator.js'
 

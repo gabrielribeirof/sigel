@@ -31,8 +31,8 @@ export class UserService {
 	) {}
 
 	public async create(input: CreateUserInput): Promise<User> {
-		if (await this.users.findByEmail(input.email)) throw new ConflictError('User email already exists')
-		if (!await this.roles.findById(Identifier.from(input.roleId))) throw new NotFoundError('Role')
+		if (await this.users.findByEmail(input.email)) throw new ConflictError('E-mail de usuário já cadastrado.')
+		if (!await this.roles.findById(Identifier.from(input.roleId))) throw new NotFoundError('Perfil de acesso')
 		return this.users.save(User.create({
 			email: input.email,
 			password: await Password.create(input.password, this.passwordHasher),
@@ -51,7 +51,7 @@ export class UserService {
 
 	public async update(id: string | Identifier, input: UpdateUserInput): Promise<User> {
 		const user = await this.users.findById(Identifier.from(id))
-		if (!user) throw new NotFoundError('User')
+		if (!user) throw new NotFoundError('Usuário')
 		if (user.id.value === MASTER_USER_ID) {
 			throw new AppError(
 				'MASTER_USER_PROTECTED',
@@ -60,7 +60,9 @@ export class UserService {
 				409,
 			)
 		}
-		if (input.roleId && !await this.roles.findById(Identifier.from(input.roleId))) throw new NotFoundError('Role')
+		if (input.roleId && !await this.roles.findById(Identifier.from(input.roleId))) {
+			throw new NotFoundError('Perfil de acesso')
+		}
 		const wasActive = user.active
 		user.update({
 			...input,

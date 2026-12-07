@@ -25,10 +25,10 @@ describe('Role', () => {
 	})
 
 	it('should reject empty names and invalid masks', () => {
-		expect(() => Role.create({ name: ' ' })).toThrow('Role name is required')
+		expect(() => Role.create({ name: ' ' })).toThrow('O nome do perfil é obrigatório.')
 		const sut = Role.create({ name: 'Managers' })
-		expect(() => sut.rename('')).toThrow('Role name is required')
-		expect(() => sut.setPermissions(-1n)).toThrow('Role permissions mask cannot be negative')
+		expect(() => sut.rename('')).toThrow('O nome do perfil é obrigatório.')
+		expect(() => sut.setPermissions(-1n)).toThrow('A máscara de permissões do perfil não pode ser negativa.')
 	})
 
 	it('should protect the administrator role from changes', () => {

@@ -31,7 +31,7 @@ describe('Employee', () => {
 		expect(() => Employee.create({
 			...validEmployee,
 			terminationDate: new Date('2023-12-31'),
-		})).toThrow('Termination date cannot precede admission date')
+		})).toThrow('A data de demissão não pode ser anterior à data de admissão.')
 	})
 
 	it('should update employment data and reject invalid date ranges', () => {
@@ -53,6 +53,6 @@ describe('Employee', () => {
 		expect(sut.admissionDate).toBe(admissionDate)
 		expect(sut.terminationDate).toBe(terminationDate)
 		expect(() => sut.update({ terminationDate: new Date('2023-12-31') }))
-			.toThrow('Termination date cannot precede admission date')
+			.toThrow('A data de demissão não pode ser anterior à data de admissão.')
 	})
 })

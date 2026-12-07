@@ -22,8 +22,8 @@ describe('RoleService', () => {
 		const sut = new RoleService(new InMemoryRoleRepository())
 
 		const missingId = '01900000-0000-7000-8000-000000000099'
-		await expect(sut.update(missingId, 'Role', 0n)).rejects.toThrow('Role not found')
-		await expect(sut.grant(missingId, Permission.ManageRoles)).rejects.toThrow('Role not found')
+		await expect(sut.update(missingId, 'Role', 0n)).rejects.toThrow('Perfil de acesso não encontrado.')
+		await expect(sut.grant(missingId, Permission.ManageRoles)).rejects.toThrow('Perfil de acesso não encontrado.')
 	})
 
 	it('should not delete the administrator role', async () => {

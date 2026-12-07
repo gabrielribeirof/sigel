@@ -13,6 +13,6 @@ describe('Argon2PasswordHasher', () => {
 	it('should not hash passwords shorter than eight characters', async () => {
 		const sut = new Argon2PasswordHasher()
 
-		expect(() => sut.hash('short')).toThrow('Password must contain at least 8 characters')
+		expect(() => sut.hash('short')).toThrow('A senha deve conter pelo menos 8 caracteres.')
 	})
 })
