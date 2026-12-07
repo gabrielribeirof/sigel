@@ -191,7 +191,7 @@ export function CatalogPage({ kind }: { kind: CatalogKind }) {
           onClose={() => setForm(null)}
           onSubmit={submit}
           serverError={formError}
-          title={`${editing ? 'Editar' : 'Cadastrar'} — ${config.title}`}
+          title={`${editing ? 'Editar' : 'Cadastrar'} - ${config.title}`}
         >
           {config.fields.map(field => (
             <label className="block text-sm font-medium text-slate-700" key={field.key}>

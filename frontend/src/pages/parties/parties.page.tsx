@@ -150,8 +150,8 @@ export function PartiesPage({ kind }: { kind: Kind }) {
       : []),
     { id: 'name', header: 'Nome', accessor: row => row.name, cell: row => String(row.name) },
     { id: 'document', header: 'CPF/CNPJ', accessor: row => row.document, cell: row => String(row.document) },
-    { id: 'email', header: 'E-mail', accessor: row => row.email, cell: row => String(row.email ?? '—') },
-    { id: 'phone', header: 'Telefone', accessor: row => row.phone, cell: row => String(row.phone ?? '—') },
+    { id: 'email', header: 'E-mail', accessor: row => row.email, cell: row => String(row.email ?? '-') },
+    { id: 'phone', header: 'Telefone', accessor: row => row.phone, cell: row => String(row.phone ?? '-') },
   ]
   return (
     <>

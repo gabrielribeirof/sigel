@@ -159,7 +159,7 @@ export function RentalsPage() {
                 <option value="">Selecione um cliente</option>
                 {(options.data?.customers ?? []).map(customer => (
                   <option key={customer.id} value={customer.id}>
-                    {customer.name} — {customer.document}
+                    {customer.name} - {customer.document}
                   </option>
                 ))}
               </select>

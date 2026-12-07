@@ -25,8 +25,8 @@ Conta de demonstração criada pela migration: `funcionario@eventpro.com.br` / `
 
 ## Logins de demonstração
 
-- admin@eventpro.com.br — Teste123!
-- funcionario@eventpro.com.br — Teste123!
-- cliente@eventpro.com.br — Teste123!
+- admin@eventpro.com.br - Teste123!
+- funcionario@eventpro.com.br - Teste123!
+- cliente@eventpro.com.br - Teste123!
 
 A migração 1731400000000 redefine as senhas em bancos existentes e cria o login Cliente se ausente. O perfil Cliente novo não tem permissões administrativas; não existe portal de cliente neste projeto. Para aplicar, execute `docker compose up -d --build` e confira `docker compose logs --tail=100 backend`. Não remova o volume. Se necessário, execute o SQL avulso com `docker compose exec -T database psql -v ON_ERROR_STOP=1 -U myuser -d mydatabase -f /dev/stdin` recebendo o conteúdo de corrigir-logins.sql pela entrada padrão. Senhas compartilhadas apenas para demonstração.

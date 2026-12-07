@@ -151,7 +151,7 @@ export function ReturnsPage() {
       {detail && (
         <div className="card space-y-4 p-5">
           <h2 className="font-semibold text-slate-900">
-            {review ? 'Resumo da devolução' : 'Conferência'} — {String(detail.rental.customerName)}
+            {review ? 'Resumo da devolução' : 'Conferência'} - {String(detail.rental.customerName)}
           </h2>
           <label className="block max-w-xs text-sm font-medium text-slate-700">
             Data real da devolução
@@ -180,8 +180,8 @@ export function ReturnsPage() {
                   {review ? (
                     <p className="mt-2 font-normal text-slate-900">
                       {conditions[item.equipmentId] === 'danificado'
-                        ? 'Danificado — será enviado para manutenção'
-                        : 'Bom — voltará a ficar disponível'}
+                        ? 'Danificado - será enviado para manutenção'
+                        : 'Bom - voltará a ficar disponível'}
                     </p>
                   ) : (
                     <select

@@ -3,12 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './shared/auth/auth.context'
 import { DashboardLayout } from './pages/dashboard/dashboard.layout'
 import { DashboardOverview } from './pages/dashboard/dashboard.page'
-import { EmployeesLayout } from './pages/employees/employees.layout'
 import { EmployeesPage } from './pages/employees/employees.page'
 import { LoginPage } from './pages/login/login.page'
-import { RolesLayout } from './pages/roles/roles.layout'
 import { RolesPage } from './pages/roles/roles.page'
-import { UsersLayout } from './pages/users/users.layout'
 import { UsersPage } from './pages/users/users.page'
 import { PartiesPage } from './pages/parties/parties.page'
 import { RentalsPage } from './pages/rentals/rentals.page'
@@ -48,22 +45,13 @@ function AppRoutes() {
               <Route element={<PartiesPage key="suppliers" kind="suppliers" />} path={DASHBOARD_ROUTE_SEGMENTS.suppliers} />
             </Route>
             <Route element={<PermissionRoute permission={ROUTE_PERMISSIONS.users} />}>
-              <Route
-                element={<UsersLayout><UsersPage /></UsersLayout>}
-                path={DASHBOARD_ROUTE_SEGMENTS.users}
-              />
+              <Route element={<UsersPage />} path={DASHBOARD_ROUTE_SEGMENTS.users} />
             </Route>
             <Route element={<PermissionRoute permission={ROUTE_PERMISSIONS.employees} />}>
-              <Route
-                element={<EmployeesLayout><EmployeesPage /></EmployeesLayout>}
-                path={DASHBOARD_ROUTE_SEGMENTS.employees}
-              />
+              <Route element={<EmployeesPage />} path={DASHBOARD_ROUTE_SEGMENTS.employees} />
             </Route>
             <Route element={<PermissionRoute permission={ROUTE_PERMISSIONS.roles} />}>
-              <Route
-                element={<RolesLayout><RolesPage /></RolesLayout>}
-                path={DASHBOARD_ROUTE_SEGMENTS.roles}
-              />
+              <Route element={<RolesPage />} path={DASHBOARD_ROUTE_SEGMENTS.roles} />
             </Route>
           </Route>
         </Route>
@@ -73,12 +61,10 @@ function AppRoutes() {
   )
 }
 
-function App() {
+export function App() {
   return (
     <AuthProvider>
       <AppRoutes />
     </AuthProvider>
   )
 }
-
-export default App
