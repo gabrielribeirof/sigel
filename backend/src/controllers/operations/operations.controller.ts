@@ -4,6 +4,11 @@ import type { Authorizer } from '../../domain/auth/authorizer.js'
 import { Permission } from '../../domain/role/permission.js'
 import { PermissionRequirement } from '../../domain/role/permission-requirement.js'
 import type { HttpServer, Request, Response } from '../../infrastructure/http/http.types.js'
+import {
+	FinancialService,
+	MAX_PURCHASE_AMOUNT_CENTS,
+	type PurchaseInstallment,
+} from '../../services/financial.service.js'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const ACQUISITION_REQUEST_ACCESS = PermissionRequirement.any(
@@ -28,7 +33,11 @@ function isMonth(value: string): boolean {
 }
 
 export class OperationsController {
-	public constructor(http: HttpServer, private readonly authorizer: Authorizer) {
+	public constructor(
+		http: HttpServer,
+		private readonly authorizer: Authorizer,
+		private readonly financialService: FinancialService = new FinancialService(),
+	) {
 		http.register('GET', '/acquisition-requests', request => this.listRequests(request))
 		http.register('POST', '/acquisition-requests', request => this.createRequest(request))
 		http.register('PATCH', '/acquisition-requests/:id/evaluate', request => this.evaluateRequest(request))
@@ -212,11 +221,42 @@ export class OperationsController {
 		) {
 			return this.bad('Dados da entrada inválidos.')
 		}
+		if (entryType === 'compra' && (typeof body.supplierName !== 'string' || !body.supplierName.trim())) {
+			return this.bad('Informe o fornecedor da compra.')
+		}
+		const installments: PurchaseInstallment[] = []
+		if (entryType === 'compra') {
+			if (body.paymentMode !== 'avista' && body.paymentMode !== 'parcelado') {
+				return this.bad('Informe a forma de pagamento da compra.')
+			}
+			if (!Array.isArray(body.installments) || body.installments.length === 0) {
+				return this.bad('Informe ao menos uma parcela para a compra.')
+			}
+			if (body.paymentMode === 'avista' && body.installments.length !== 1) {
+				return this.bad('Compras à vista devem ter uma única parcela.')
+			}
+			for (const installment of body.installments) {
+				if (
+					!isRecord(installment)
+					|| typeof installment.dueDate !== 'string'
+					|| !isDate(installment.dueDate)
+					|| !Number.isSafeInteger(installment.amountCents)
+					|| Number(installment.amountCents) <= 0
+					|| Number(installment.amountCents) > MAX_PURCHASE_AMOUNT_CENTS
+				) {
+					return this.bad('Informe datas e valores válidos para cada parcela.')
+				}
+				installments.push({
+					dueDate: installment.dueDate,
+					amountCents: Number(installment.amountCents),
+				})
+			}
+		}
 		try {
 			const id = randomUUID()
 			await TypeORMDataSource.transaction(async (manager) => {
 				const equipment = await manager.query(
-					'SELECT id, status FROM equipments WHERE id = $1 FOR UPDATE',
+					'SELECT id, name, status FROM equipments WHERE id = $1 FOR UPDATE',
 					[equipmentId],
 				)
 				if (!equipment.length) throw new Error('Equipamento não encontrado.')
@@ -232,7 +272,7 @@ export class OperationsController {
 						equipmentId,
 						entryType,
 						quantity,
-						typeof body.supplierName === 'string' ? body.supplierName || null : null,
+						typeof body.supplierName === 'string' ? body.supplierName.trim() || null : null,
 						typeof body.note === 'string' ? body.note || null : null,
 						request.userId,
 					],
@@ -242,6 +282,14 @@ export class OperationsController {
 						'UPDATE equipments SET status = $1 WHERE id = $2',
 						['disponivel', equipmentId],
 					)
+				}
+				if (entryType === 'compra') {
+					await this.financialService.createPurchasePayables(manager, {
+						stockEntryId: id,
+						description: `Compra de ${equipment[0].name} (${quantity} unidade(s))`,
+						paymentMode: body.paymentMode as 'avista' | 'parcelado',
+						installments,
+					})
 				}
 			})
 			return {
@@ -262,20 +310,21 @@ export class OperationsController {
 		}
 		const rows = await TypeORMDataSource.query(
 			`WITH reportable_titles AS (
-				SELECT created_at, title_type, status, amount
+				SELECT COALESCE(paid_on, due_date) AS reference_date,
+					title_type, status, amount
 				FROM financial_titles
 				UNION ALL
-				SELECT r.created_at, 'receber' AS title_type,
+				SELECT COALESCE(rr.paid_on, rr.due_date) AS reference_date,
+					'receber' AS title_type,
 					CASE WHEN rr.paid_on IS NULL THEN 'aberto' ELSE 'quitado' END AS status,
 					rr.amount_cents::numeric / 100 AS amount
 				FROM rental_receivables rr
-				JOIN rentals r ON r.id = rr.rental_id
 			)
-			SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
+			SELECT to_char(date_trunc('month', reference_date), 'YYYY-MM') AS month,
 				title_type AS type, status, COUNT(*) AS count,
-				SUM(amount)::numeric(12, 2) AS total
+				SUM(amount)::numeric(18, 2) AS total
 			FROM reportable_titles
-			WHERE ($1::varchar IS NULL OR to_char(date_trunc('month', created_at), 'YYYY-MM') = $1)
+			WHERE ($1::varchar IS NULL OR to_char(date_trunc('month', reference_date), 'YYYY-MM') = $1)
 			GROUP BY 1, 2, 3
 			ORDER BY 1, 2, 3`,
 			[month || null],

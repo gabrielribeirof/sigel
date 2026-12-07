@@ -17,6 +17,9 @@ export const Permission = {
   EvaluateAcquisitionRequests: 1n << 13n,
   ManageStockEntries: 1n << 14n,
   ReadReports: 1n << 15n,
+  ReadFinancialTitles: 1n << 16n,
+  SettleReceivables: 1n << 17n,
+  SettlePayables: 1n << 18n,
 } as const
 
 export interface PermissionRequirement {

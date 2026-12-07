@@ -56,6 +56,9 @@ export const ROUTE_PERMISSIONS = {
     Permission.EvaluateAcquisitionRequests,
     Permission.ManageStockEntries,
     Permission.ReadReports,
+    Permission.ReadFinancialTitles,
+    Permission.SettleReceivables,
+    Permission.SettlePayables,
   ),
 } as const
 

@@ -95,7 +95,11 @@ export class Application {
 		new RentalController(this.httpServer, new RentalService(), authorizationService)
 
 		const { OperationsController } = await import('./controllers/operations/operations.controller.js')
-		new OperationsController(this.httpServer, authorizationService)
+		const { FinancialController } = await import('./controllers/financial/financial.controller.js')
+		const { FinancialService } = await import('./services/financial.service.js')
+		const financialService = new FinancialService()
+		new FinancialController(this.httpServer, financialService, authorizationService)
+		new OperationsController(this.httpServer, authorizationService, financialService)
 
 		this.httpServer.listen(EnvConfig.get('HTTP_PORT'))
 	}

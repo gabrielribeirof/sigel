@@ -5,15 +5,28 @@ import { api } from '../../shared/api/client'
 import { Permission } from '../../shared/auth/permissions'
 import {
   formatCurrencyBRL,
+  formatCurrencyInputValue,
   formatDate,
   formatEquipmentStatus,
   formatMonth,
   formatPercentage,
+  parseCurrencyInput,
 } from '../../shared/formatters'
 import { usePermissions } from '../../shared/auth/use-permissions'
+import { FinancialTitlesPanel } from './financial-titles-panel.component'
 
-type Tab = 'requests' | 'entries' | 'reports'
+type Tab = 'requests' | 'entries' | 'finance' | 'reports'
 type Row = Record<string, unknown> & { id: string }
+type PurchaseInstallment = { dueDate: string; amountCents: number }
+
+function localDate(): string {
+  const date = new Date()
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')
+}
 
 const reportHeaders: Record<string, string> = {
   month: 'Mês',
@@ -47,14 +60,24 @@ export function OperationsPage() {
   const canEvaluateRequests = can(Permission.EvaluateAcquisitionRequests)
   const canManageEntries = can(Permission.ManageStockEntries)
   const canReadReports = can(Permission.ReadReports)
+  const canViewFinancialTitles = can(Permission.ReadFinancialTitles)
+    || can(Permission.SettleReceivables)
+    || can(Permission.SettlePayables)
   const canViewRequests = canManageRequests || canEvaluateRequests
   const tabs: Array<{ id: Tab; label: string; visible: boolean }> = [
     { id: 'requests', label: 'Aquisição', visible: canViewRequests },
     { id: 'entries', label: 'Entradas de estoque', visible: canManageEntries },
+    { id: 'finance', label: 'Contas a pagar e receber', visible: canViewFinancialTitles },
     { id: 'reports', label: 'Relatórios', visible: canReadReports },
   ]
   const [tab, setTab] = useState<Tab>(
-    canViewRequests ? 'requests' : canManageEntries ? 'entries' : 'reports',
+    canViewRequests
+      ? 'requests'
+      : canManageEntries
+        ? 'entries'
+        : canViewFinancialTitles
+          ? 'finance'
+          : 'reports',
   )
   const [equipmentId, setEquipmentId] = useState('')
   const [quantity, setQuantity] = useState(1)
@@ -62,6 +85,10 @@ export function OperationsPage() {
   const [entryType, setEntryType] = useState('compra')
   const [supplierName, setSupplierName] = useState('')
   const [note, setNote] = useState('')
+  const [paymentMode, setPaymentMode] = useState<'avista' | 'parcelado'>('avista')
+  const [purchaseInstallments, setPurchaseInstallments] = useState<PurchaseInstallment[]>([
+    { dueDate: localDate(), amountCents: 0 },
+  ])
   const [report, setReport] = useState('stock-position')
   const [month, setMonth] = useState('')
   const [status, setStatus] = useState('')
@@ -95,7 +122,6 @@ export function OperationsPage() {
       ),
     enabled: tab === 'reports' && canReadReports,
   })
-
   const reportValue = (key: string, value: unknown) => {
     if (value == null) return '—'
     if (key === 'month') return formatMonth(value)
@@ -132,9 +158,26 @@ export function OperationsPage() {
     if (!canManageEntries) return
     setMessage('')
     try {
-      await api.post('/stock-entries', { equipmentId, entryType, quantity, supplierName, note })
+      if (
+        entryType === 'compra'
+        && (!purchaseInstallments.length
+          || purchaseInstallments.some(item => !item.dueDate || item.amountCents <= 0))
+      ) {
+        setMessage('Informe a data e o valor de cada parcela da compra.')
+        return
+      }
+      await api.post('/stock-entries', {
+        equipmentId,
+        entryType,
+        quantity,
+        supplierName,
+        note,
+        ...(entryType === 'compra' ? { paymentMode, installments: purchaseInstallments } : {}),
+      })
       setMessage('Entrada de estoque registrada.')
+      setPurchaseInstallments([{ dueDate: localDate(), amountCents: 0 }])
       await queryClient.invalidateQueries({ queryKey: ['stock-entries'] })
+      await queryClient.invalidateQueries({ queryKey: ['financial-titles'] })
       await queryClient.invalidateQueries({ queryKey: ['equipments'] })
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Erro ao registrar')
@@ -150,6 +193,10 @@ export function OperationsPage() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Falha na avaliação')
     }
+  }
+
+  function editPurchaseInstallment(index: number, change: Partial<PurchaseInstallment>) {
+    setPurchaseInstallments(rows => rows.map((row, i) => (i === index ? { ...row, ...change } : row)))
   }
 
   const display = (value: unknown) => (value == null ? '—' : String(value))
@@ -321,14 +368,94 @@ export function OperationsPage() {
                 />
               </label>
               <label className="block text-sm font-medium text-slate-700">
-                Fornecedor (opcional)
-                <input className="input mt-2" value={supplierName} onChange={event => setSupplierName(event.target.value)} />
+                Fornecedor{entryType === 'compra' ? '' : ' (opcional)'}
+                <input
+                  className="input mt-2"
+                  required={entryType === 'compra'}
+                  value={supplierName}
+                  onChange={event => setSupplierName(event.target.value)}
+                />
               </label>
               <label className="block text-sm font-medium text-slate-700">
                 Observação / referência
                 <input className="input mt-2" value={note} onChange={event => setNote(event.target.value)} />
               </label>
             </div>
+            {entryType === 'compra' && (
+              <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
+                <legend className="px-1 text-sm font-semibold text-slate-700">Pagamento da compra</legend>
+                <label className="block text-sm font-medium text-slate-700">
+                  Forma de pagamento
+                  <select
+                    className="input mt-2 max-w-sm"
+                    value={paymentMode}
+                    onChange={event => {
+                      if (event.target.value === 'avista' || event.target.value === 'parcelado') {
+                        const mode = event.target.value
+                        setPaymentMode(mode)
+                        if (mode === 'avista') {
+                          setPurchaseInstallments(rows => rows.slice(0, 1))
+                        }
+                      }
+                    }}
+                  >
+                    <option value="avista">À vista</option>
+                    <option value="parcelado">Parcelado</option>
+                  </select>
+                </label>
+                <div className="space-y-3">
+                  {purchaseInstallments.map((installment, index) => (
+                    <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]" key={index}>
+                      <label className="block text-sm font-medium text-slate-700">
+                        Vencimento
+                        <input
+                          className="input mt-2"
+                          required
+                          type="date"
+                          value={installment.dueDate}
+                          onChange={event => editPurchaseInstallment(index, { dueDate: event.target.value })}
+                        />
+                      </label>
+                      <label className="block text-sm font-medium text-slate-700">
+                        Valor da parcela
+                        <input
+                          className="input mt-2"
+                          inputMode="decimal"
+                          placeholder="R$ 0,00"
+                          required
+                          type="text"
+                          value={installment.amountCents ? formatCurrencyInputValue(installment.amountCents / 100) : ''}
+                          onChange={event => editPurchaseInstallment(index, {
+                            amountCents: Math.round((parseCurrencyInput(event.target.value) ?? 0) * 100),
+                          })}
+                        />
+                      </label>
+                      {paymentMode === 'parcelado' && purchaseInstallments.length > 1 && (
+                        <button
+                          className="button-secondary self-end"
+                          onClick={() => setPurchaseInstallments(rows => rows.filter((_, i) => i !== index))}
+                          type="button"
+                        >
+                          Remover
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {paymentMode === 'parcelado' && (
+                  <button
+                    className="button-secondary"
+                    onClick={() => setPurchaseInstallments(rows => [
+                      ...rows,
+                      { dueDate: localDate(), amountCents: 0 },
+                    ])}
+                    type="button"
+                  >
+                    Adicionar parcela
+                  </button>
+                )}
+              </fieldset>
+            )}
             <button className="button-primary" type="submit">
               Registrar entrada
             </button>
@@ -367,6 +494,10 @@ export function OperationsPage() {
             )}
           </div>
         </div>
+      )}
+
+      {tab === 'finance' && canViewFinancialTitles && (
+        <FinancialTitlesPanel />
       )}
 
       {tab === 'reports' && canReadReports && (

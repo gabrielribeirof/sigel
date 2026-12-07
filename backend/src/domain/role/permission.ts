@@ -19,6 +19,9 @@ export const Permission = {
 	EvaluateAcquisitionRequests: PermissionBit.create(1n << 13n),
 	ManageStockEntries: PermissionBit.create(1n << 14n),
 	ReadReports: PermissionBit.create(1n << 15n),
+	ReadFinancialTitles: PermissionBit.create(1n << 16n),
+	SettleReceivables: PermissionBit.create(1n << 17n),
+	SettlePayables: PermissionBit.create(1n << 18n),
 } as const
 
 export type PermissionKey = keyof typeof Permission
@@ -40,6 +43,9 @@ export const PermissionKeyName: Record<PermissionKey, string> = {
 	EvaluateAcquisitionRequests: 'Avaliar solicitações de aquisição',
 	ManageStockEntries: 'Registrar entradas de estoque',
 	ReadReports: 'Consultar relatórios',
+	ReadFinancialTitles: 'Consultar títulos financeiros',
+	SettleReceivables: 'Quitar contas a receber',
+	SettlePayables: 'Quitar contas a pagar',
 }
 
 export const allPermissionsMask = (): bigint =>

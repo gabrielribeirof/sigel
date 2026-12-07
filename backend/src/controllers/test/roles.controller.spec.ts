@@ -142,6 +142,21 @@ describe('RoleController', () => {
 				keyName: 'Consultar relatórios',
 				bit: '32768',
 			},
+			{
+				key: 'ReadFinancialTitles',
+				keyName: 'Consultar títulos financeiros',
+				bit: '65536',
+			},
+			{
+				key: 'SettleReceivables',
+				keyName: 'Quitar contas a receber',
+				bit: '131072',
+			},
+			{
+				key: 'SettlePayables',
+				keyName: 'Quitar contas a pagar',
+				bit: '262144',
+			},
 		])
 	})
 
